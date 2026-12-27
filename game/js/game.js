@@ -19,7 +19,7 @@ class Game {
     this.comp.addPass(new THREE.RenderPass(this.scene, this.cam)); this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), .26, .55, 2.4); this.comp.addPass(this.bloom); this.comp.addPass(new THREE.OutputPass());
     this.t = 40; this.last = 0; this.keys = {}; this.look = { y: 0, p: LOOK, ty: 0, tp: LOOK }; this.auto = false; this.fly = { p: new THREE.Vector3(), v: new THREE.Vector3(), y: 0, q: 0, ty: 0, tq: 0 }; this.me = this.boat.me; this.talk = new Talk(this); this.orb = { y: 2.5, p: .16, d: 13 }; this.view = 'menu'; this.side = -1; this.looked = 0; this.fov = FOV; this.hist = []; this.log = []; this.main = new Line(this, 1, [0x2a62b8, '#2d62ad']); this.jibR = new Line(this, -1, [0xc0342c, '#b8322c']); this.histT = 0; this.track = [];
     this.les = 0; this.done = false; this.hold = 0; this.windK = 2; this.q = Math.min(devicePixelRatio || 1, 2); this.quality = new RenderScale(this.q); this.paused = false; this.sound = true;
-    this.helm = 'me'; this.swap = new Swap(this); this.sipT = 14;
+    this.helm = 'me'; this.dining = new Dining(this.boat); this.swap = new Swap(this); this.sipT = 14;
     this.onboard = new Onboard(this);
     this.setSky('morning'); this.setWind(2); this.input(); this.mapBase = this.drawBase(); this.size(); addEventListener('resize', () => this.size());
     this.showLesson(); this.eye = new THREE.Vector3(); this.cq = new THREE.Quaternion();
@@ -363,6 +363,7 @@ class Game {
   }
   course() { this.label('bLock', this.lockPsi == null ? 'Держать курс' : 'Держит курс ' + String(Math.round(((this.lockPsi / RAD) % 360 + 360) % 360) % 360).padStart(3, '0') + '°'); }
   control(dt) {
+    this.dining.step(dt, this.sky.key, this.view !== 'menu' && !this.swap.busy && this.helm === this.swap.at && !this.sim.mooring);
     this.swap.step(dt); const sails = this.sails;
     const K = this.view === 'free' || this.view === 'cabin' ? {} : this.keys, S = this.sim; const st = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0); const steer = st || this.rudDrag != null;
     if (sails || this.swap.busy) {        // за штурвалом Сергей: A и D подсказывают ему курс

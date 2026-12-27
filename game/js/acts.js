@@ -7,7 +7,7 @@ class Acts {
     this.c = Acts.clips;
     this.o = pose(); this.was = pose(); this.now = pose(); this.d = pose(); this.q = Q(); this.pair = Q(); this.i = Q(); this.f = 1; this.name = 'idle1'; this.t = 0; this.mode = 'idle'; this.rate = 1; this.last = '';
   }
-  static load() { const D = self.MOVES; if (D && !Acts.clips) { Acts.clips = {}; for (const k in D) Acts.clips[k] = { n: D[k].n, loop: D[k].loop, a: new Int16Array(Uint8Array.from(atob(D[k].d), c => c.charCodeAt(0)).buffer) }; self.MOVES = null; } return !!Acts.clips; }
+  static load() { const D = self.MOVES; if (D && !Acts.clips) { Acts.clips = {}; for (const k in D) Acts.clips[k] = { n: D[k].n, loop: D[k].loop, o: D[k].o, a: new Int16Array(Uint8Array.from(atob(D[k].d), c => c.charCodeAt(0)).buffer) }; self.MOVES = null; } return !!Acts.clips; }
   quat(q, a, i) { const x = a[i] / 32767, y = a[i + 1] / 32767, z = a[i + 2] / 32767; return q.set(x, y, z, Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z))); }
   read(name, t, o) {
     // Запись идёт в 20 Гц. Кубический B-сплайн по четырём отсчётам

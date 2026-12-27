@@ -165,18 +165,24 @@ class Onboard {
       yaw += wrapPi(Math.atan2(-v.x, -v.z) - yaw) * t;
       pitch = lerp(pitch, Math.atan2(v.y, Math.hypot(v.x, v.z)), t);
     }
+    const eat = c.eat, dine = eat?.meal && !(c.wk > 0) ? smooth(0, 1, eat.k) * (own ? .92 : .5) * (1 - .35 * eat.near) : 0;
+    if (dine) {                           // за едой смотрим в тарелку, а когда прибор у рта, чуть выше
+      v.set(eat.side * PLACE.x, TBL.y + .05, TBL.z + PLACE.z).sub(eye);
+      yaw += wrapPi(Math.atan2(-v.x, -v.z) - yaw) * dine; pitch = lerp(pitch, Math.atan2(v.y, Math.hypot(v.x, v.z)) + (own ? .30 : .12), dine);
+    }
     const ease = g.snap ? 1 : 1 - Math.exp(-dt * 5.4);
     this.autoYaw = g.snap ? yaw : this.autoYaw + clamp(wrapPi(yaw - this.autoYaw) * ease, -dt * 3.2, dt * 3.2);
     this.autoPitch = g.snap ? pitch : lerp(this.autoPitch, pitch, ease);
     this.look(dt);
     this.flat.setFromEuler(this.euler.set(0, -g.sim.psi, 0, 'YXZ'));
     // Свои руки уходят за край кадра: вниз смотрим не отвесно, а глаза чуть впереди плеч.
-    const tip = clamp(this.pitch + this.autoPitch, own ? lerp(-.66, -.84, c.wk) : -1.43, 1.34), lean = own ? .09 * smooth(.2, .66, -tip) * (1 - c.wk) * (1 - (c.near || 0)) : 0;
+    const back = (c.near || 0) * (1 - .8 * dine);       // над тарелкой камеру назад не уводим: в кадр попала бы своя рубашка
+    const tip = clamp(this.pitch + this.autoPitch, own ? lerp(-.66, -.84, Math.max(c.wk, dine)) : -1.43, 1.34), lean = own ? .09 * smooth(.2, .66, -tip) * (1 - c.wk) * (1 - back) : 0;
     C.quaternion.copy(g.boat.g.quaternion).slerp(this.flat, .63);
     C.quaternion.multiply(this.flat.setFromEuler(this.euler.set(tip, this.yaw + this.autoYaw, 0)));
     // Пока сигарета у губ, пальцы в трёх сантиметрах от глаз. Отводим камеру назад,
     // чтобы ближняя граница кадра не разрезала кисть.
-    if (c.near) { v.set(Math.sin(yaw), 0, Math.cos(yaw)); eye.addScaledVector(v, .115 * c.near); eye.y += .012 * c.near; }
+    if (back) { v.set(Math.sin(yaw), 0, Math.cos(yaw)); eye.addScaledVector(v, .115 * back); eye.y += .012 * back; }
     if (lean) { const f = c.g.rotation.y; eye.x += Math.sin(f) * lean; eye.z += Math.cos(f) * lean; }
     C.position.copy(eye).applyMatrix4(g.boat.g.matrixWorld);
     C.near = .036;
