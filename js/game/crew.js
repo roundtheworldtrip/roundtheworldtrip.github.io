@@ -316,7 +316,7 @@ class Person {
     M.cut = { value: new THREE.Vector2(...FADE[0]) };
     for (const src of M.mesh) if (src.name === 'Body') this.armMesh(M, src);
     const E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
-    M.pose.talk.push(E(-1.25, .10, -.55)); M.pose.lap = [E(.22, .62, -1.35), E(.22, -.62, 1.35)]; M.pose.m = new THREE.Matrix4();
+    M.pose.talk.push(E(-1.25, .10, -.55)); M.pose.lap = [E(.80, .10, -1.35), E(.80, -.10, 1.35)]; M.pose.m = new THREE.Matrix4();
   }
   armMesh(M, src) {
     const g = src.geometry, p = g.attributes.position, J = g.attributes.skinIndex, W = g.attributes.skinWeight, ix = g.index.array, names = src.skeleton.bones.map(b => b.name), al = new Float32Array(p.count * 4).fill(1), v = new THREE.Vector3(), e = new THREE.Vector3(), d = new THREE.Vector3(), o = M.root.position;
@@ -387,6 +387,30 @@ class Person {
     q.slerp(m.q.copy(this.g.quaternion).invert().multiply(h.q), 1 - m.k);
   }
   grip(v, H, q, s, r) { return v.set(-s * (.022 + r), 0, .062).applyQuaternion(q).negate().add(H); }   // где запястье, если кулак держит предмет радиуса r в точке H
+  // Полуширина и глубина живота по высоте от таза, вместе с одеждой: пуховик толще поло на несколько сантиметров.
+  waist() {
+    const M = this.man; if (M.waist) return M.waist;
+    const W = M.waist = Array.from({ length: 9 }, () => ({ x: .10, z: .10 })), h = M.p0.Hips, o = M.root.position;
+    for (const { name, geometry: g, skeleton: k } of M.mesh) if (name === 'Body') {
+      const p = g.attributes.position, J = g.attributes.skinIndex, w = g.attributes.skinWeight;
+      for (let i = 0; i < p.count; i++) {
+        let n = 0; for (let j = 1; j < 4; j++) if (w.getComponent(i, j) > w.getComponent(i, n)) n = j;
+        const b = Math.floor((p.getY(i) * M.S + o.y - h.y) / .04) + 1;
+        if (b < 0 || b >= W.length || !/^(Spine|Hips|(Left|Right)UpLeg)/.test(k.bones[J.getComponent(i, n)].name)) continue;
+        W[b].x = Math.max(W[b].x, Math.abs(p.getX(i) * M.S + o.x - h.x)); W[b].z = Math.max(W[b].z, p.getZ(i) * M.S + o.z - h.z);
+      }
+    }
+    return W;
+  }
+  // Свободная кисть не уходит в живот: ладонь, пальцы и большой палец обходят его сбоку, а в жесте (front = 1) спереди.
+  clearBelly(w, q, s, f, front = 0) {
+    if (!(f > 0)) return; const W = this.waist(), c = this.bellyPt || (this.bellyPt = new THREE.Vector3()), T = this.inv.copy(this.torso.matrix).invert(); let side = 0, out = 0;
+    for (const [x, z] of [[0, 0], [0, .06], [0, .12], [0, .17], [-s * .055, .07], [-s * .07, .11]]) {
+      c.set(x, 0, z).applyQuaternion(q).add(w).applyMatrix4(T); const t = clamp(c.y / .04 + .5, 0, W.length - 1.001), i = Math.floor(t), a = lerp(W[i].x, W[i + 1].x, t - i) + .022, b = lerp(W[i].z, W[i + 1].z, t - i) + .022;
+      const u = c.x * s, v = Math.max(0, c.z); side = Math.max(side, a * Math.cbrt(Math.max(0, 1 - (v / b) ** 3)) - u); if (Math.abs(u) < a) out = Math.max(out, b * Math.cbrt(1 - (Math.abs(u) / a) ** 3) - c.z);
+    }
+    w.x += s * side * f * (1 - front); w.z += out * f * front;
+  }
   // Высота руки над столом. Учитываем ладонь и кончики пальцев, в том числе
   // при возврате из жеста. На краю доски плавно снимаем ограничение.
   // Рука, которая уже держит предмет (free = 0), остаётся на нём: высоту хвата задаёт сам предмет.
@@ -510,36 +534,68 @@ class Person {
 const POUR = { x: .55, y: -.3, z: .15, dx: .09, dy: .34, dz: .145, yaw: -.275 };       // наклон корпуса, сдвиг и разворот бутылки, когда наливает рулевому через столик
 class Crew extends Person {
   constructor(boat) {
-    super(boat); this.k = 1; this.side = 1; this.wait = 0; this.clock = 0; this.level = .85; this.fr = 1; this.wk = 0; this.wl = 1; this.job = null; this.linger = 0; this.q = [0, 0]; this.af = 1; this.crank = 0; this.hw = [new THREE.Vector3(), new THREE.Vector3()]; this.gi = new THREE.Matrix4(); this.line = null; this.forMe = this.next = false; this.relief = this.manual = this.off = false; this.ask = null; this.smokes = true; this.lit = 1; this.slip = { mug: new THREE.Vector3(), bot: new THREE.Vector3() };
+    super(boat); this.k = 1; this.side = 1; this.wait = 0; this.clock = 0; this.level = .85; this.fr = 1; this.wk = 0; this.wl = 1; this.job = null; this.linger = 0; this.q = [0, 0]; this.crank = 0; this.hw = [new THREE.Vector3(), new THREE.Vector3()]; this.gi = new THREE.Matrix4(); this.line = null; this.forMe = this.next = false; this.relief = this.manual = this.off = false; this.ask = null; this.smokes = true; this.lit = 1; this.slip = { mug: new THREE.Vector3(), bot: new THREE.Vector3() };
     this.seat = new THREE.Group(); boat.g.add(this.seat); this.table(); this.holder(); this.drink(); this.cigarette(); if (self.SAILOR) this.wear('SAILOR');
   }
   get galley() { return this.b.galley; }
   get tug() { return this._tug || (this._tug = new Tug(this, 'crew')); }
   get want() { return !this.steer && !this.relief && !this.mix && (!!this.job || this.linger > 0); }      // за штурвалом шкоты подождут
   // --- шкоты: по команде рулевого или сам. Верёвку двигает та же проводка, что и у игрока ---
+  // Пора ли перенастроить парус. Порывы, волны и мелкие уходы с курса пропускает: ветер и крен сглажены, ошибка должна
+  // быть заметной и продержаться. Зато начав, доводит шкот до места одним заходом и потом даёт лодке идти.
+  trim(G, J, dt) {
+    const S = G.sim, L = this.lines, a = Math.abs(S.awa), heel = Math.abs(S.phi) / RAD, c = this.calm || (this.calm = { a, heel, due: [0, 0], rest: [0, 0] });
+    c.a += (a - c.a) * Math.min(1, dt * .35); c.heel += (heel - c.heel) * Math.min(1, dt * .3);
+    const af = Math.max(c.a, 32 * RAD), up = clamp((c.heel - 22) / 40, 0, .3), idle = a < 27 * RAD;      // носом к ветру паруса полощут при любом шкоте: ждёт, пока лодка повернёт
+    const can = i => !L[i].held && (i ? S.jibK > .9 : S.mainK > .93);
+    const err = i => clamp(i ? (S.best(af, false) / RAD - 11) / 61 : (S.best(af, true) / RAD - 5) / 79 + up, 0, 1) - S[L[i].prop];
+    for (const i of [0, 1]) c.rest[i] -= dt;
+    if (J && (idle || !can(J.i) || err(J.i) * J.dir < .012)) { c.rest[J.i] = 25; c.last = J.i; J = null; }
+    if (idle || J) { c.due[0] = c.due[1] = 0; return J; }
+    const up2 = this.want || G.me?.out, pick = [0, 1].filter(can).map(i => {
+      const e = err(i), big = Math.abs(e), gust = heel > 33 && e > .06, far = big > .27; c.due[i] = big > .12 || gust ? c.due[i] + dt : Math.max(0, c.due[i] - 2 * dt);
+      const ripe = c.due[i] > (gust ? .6 : far ? 1.5 : 4) && (c.rest[i] <= 0 || far || gust) && (far || gust || !this.forMe && !this.next);
+      return { i, dir: Math.sign(e), big, on: ripe || up2 && c.last !== i && big > .05 };      // раз уж встал, заодно поправит и второй парус
+    }).filter(o => o.on).sort((x, y) => y.big - x.big)[0];
+    return pick ? { i: pick.i, dir: pick.dir } : null;
+  }
+  // Стоит у лебёдки этой верёвки.
+  by(l) { return this.wk > .97 && this.line === l && Math.abs(this.wl - l.side) < .25; }
   sheets(G, dt, cmd) {
-    const L = this.lines = [G.main, G.jibR], S = G.sim, a = Math.abs(S.awa); this.af += (a - this.af) * Math.min(1, dt * .9); let J = this.job || this.tugJob; const at = this.wk > .97 && this.line && Math.abs(this.wl - this.line.side) < .25;
-    if (G.auto) {
-      this.q[0] = this.q[1] = 0; // носом к ветру паруса полощут при любом шкоте: ждёт, пока лодка повернёт
-      const af = Math.max(this.af, 32 * RAD), idle = a < 27 * RAD, up = clamp((Math.abs(S.phi) / RAD - 22) / 40, 0, .3), err = i => clamp(i ? (S.best(af, false) / RAD - 11) / 61 : (S.best(af, true) / RAD - 5) / 79 + up, 0, 1) - S[L[i].prop], can = i => !L[i].held && (i ? S.jibK > .9 : S.mainK > .93);
-      if (J) { const e = err(J.i); if (idle || !can(J.i) || Math.sign(e) !== J.dir || Math.abs(e) < .012) J = null; }
-      if (!J && !idle) { const thr = this.want || this.tugJob ? .03 : this.forMe || this.next ? .22 : G.me.sit ? .09 : .05, c = [0, 1].filter(can).map(i => ({ i, e: err(i) })).sort((x, y) => Math.abs(y.e) - Math.abs(x.e))[0]; if (c && Math.abs(c.e) > thr) J = { i: c.i, dir: Math.sign(c.e) }; }
-    } else {
-      // команда, отданная, пока матрос идёт к лебёдке, не пропадает
-      for (const i of [0, 1]) { const c = cmd[i]; if (c) this.q[i] = c * Math.min(.5, (Math.sign(this.q[i]) === c ? Math.abs(this.q[i]) : 0) + dt); else if (at && this.line === L[i] || L[i].tug?.works) this.q[i] -= clamp(this.q[i], -dt, dt); }
+    const L = this.lines = [G.main, G.jibR], me = G.me, mate = me?.out ? me.mate : null; let J = this.plan || null;
+    const quiet = this.off || this.galley?.on;
+    if (G.auto) { this.q[0] = this.q[1] = 0; J = this.trim(G, J, dt); }
+    else {
+      // Команда, отданная, пока матрос идёт к лебёдке, не пропадает. Короткое нажатие тоже даёт полсекунды работы.
+      for (const i of [0, 1]) { const c = cmd[i], l = L[i]; if (c) this.q[i] = c * .5; else if (quiet || l.tug?.works || (this.by(l) || mate?.by(l)) && (this.q[i] < 0 ? l.lev <= SHUT : l.lev > .8)) this.q[i] -= clamp(this.q[i], -dt, dt); }
       const i = J && this.q[J.i] ? J.i : this.q[0] ? 0 : this.q[1] ? 1 : -1; J = i < 0 ? null : { i, dir: Math.sign(this.q[i]) };
     }
-    if (this.galley?.on) { for (const l of L) if (l.who === 'crew') l.keys(0, dt); }
-    // Верёвка лежит рядом с сидящим и идёт легко: подбирает её с места. Кто уже у лебёдки, там и доделывает.
-    const l = J && L[J.i], swap = G.swap && (G.swap.busy || G.helm !== G.swap.at), hand = l && !swap && !this.want && this.wk <= 0 && [this.tug, G.me?.tug].find(T => T?.can(l));
+    this.plan = J; const l = J && L[J.i], swap = G.swap && (G.swap.busy || G.helm !== G.swap.at), rest = (...busy) => { for (const o of L) if (o.who === 'crew' && !busy.includes(o)) o.keys(0, dt); };
+    // Верёвка лежит рядом с сидящим и идёт легко: подбирает её с места. Травить встаёт к стопору. Кто уже у лебёдки, там и доделывает.
+    const near = l && J.dir < 0 && !l.open && l.lev <= SHUT && !swap && !mate && !this.want && this.wk <= 0, hand = near && [this.tug, me?.tug].find(T => T?.can(l));
     // Пересаживается как раз к этой верёвке: сначала сядет.
-    const soon = l && !hand && !swap && !this.want && this.wk <= 0 && !this.off && !this.galley?.on && !this.steer && this.k !== this.side && this.side === l.side;
-    this.tugJob = null; if ((hand || soon) && !l.choose(dt)) { if (hand) hand.ask = { line: l, dir: J.dir }; this.tugJob = J; J = null; for (const o of L) if (o.who === 'crew') o.keys(0, dt); l.who = 'crew'; this.job = null; this.dir = this.linger = 0; return; }
-    if (this.off || this.galley?.on) {    // ушёл вниз готовить или второй спит в каюте: рулевой сам понемногу подбирает шкоты, до лебёдки не ходит
-      this.job = null; this.dir = 0; this.linger = 0; if (J && !L[J.i].held) L[J.i].give(J.dir * dt * .05); return;
+    const soon = near && !hand && !quiet && !this.steer && this.k !== this.side && this.side === l.side;
+    if ((hand || soon) && !l.choose(dt)) { if (hand) hand.ask = { line: l, dir: J.dir }; rest(); l.who = 'crew'; this.job = null; this.dir = this.linger = 0; return; }
+    if (quiet) {                          // ушёл вниз готовить или второй спит в каюте: рулевой сам понемногу подбирает шкоты, до лебёдки не ходит
+      mate?.tend(G, null, dt); rest(mate?.line); this.job = null; this.dir = 0; this.linger = 0; if (J && !l.held && !mate) l.give(J.dir * dt * .05); return;
     }
-    this.job = J; if (J) { this.line = L[J.i]; this.linger = G.auto ? 1.4 : 4; } else this.linger = Math.max(0, this.linger - dt);
-    this.dir = 0; L.forEach((l, i) => { if (l.held) return; const on = at && !l.tug && this.line === l && Math.abs(this.wl-l.side) < .25; if (on && J && J.i === i) { l.who = 'crew'; l.keys(J.dir, dt); this.dir = J.dir; } else if (l.who === 'crew') l.keys(0, dt); if (on && l.who === 'crew') l.act = 1; });
+    // Сидят оба: каждый работает со своей лебёдкой. Встают по очереди, вдвоём у рубки тесно.
+    let mine = J, other = null;
+    if (!l) this.hang = 0;
+    else if (mate || me?.sit && me.dn === 1 && !swap && l.side === -Math.sign(this.k) && this.job?.i !== J.i && (this.hang || 0) < 14) {
+      mine = null;
+      if (l.side === -Math.sign(this.k)) { if (mate) other = J; else if (this.wk <= 0 && !this.want && !this.tug.on && me.lend(G, l)) other = J; else this.hang = (this.hang || 0) + dt; }
+    }
+    const now = me?.out ? me.mate : null; this.tend(G, mine, dt); now?.tend(G, swap || !me.sit ? null : other, dt, swap || !me.sit); rest(this.line, now?.line);
+  }
+  // Работа у своей лебёдки: рукоятка, рычаг стопора и верёвка.
+  tend(G, J, dt, hurry) {
+    const L = this.lines, was = this.line;
+    if (was && this.by(was) && was.lev > SHUT && !was.open && (!J || L[J.i] !== was)) { this.linger = Math.max(this.linger, .4); if (J) { was.stay = 0; J = null; } }      // от открытого стопора не уходит
+    this.job = J; if (J) { this.line = L[J.i]; this.linger = G.auto ? 1.4 : 4; } else this.linger = Math.max(0, (hurry ? Math.min(this.linger, .4) : this.linger) - dt);
+    const l = this.line; this.dir = 0; if (!l) return;
+    if (this.by(l) && !l.tug && !l.held) { if (J) { l.who = 'crew'; l.keys(J.dir, dt); this.dir = J.dir; } else if (l.who === 'crew') l.keys(0, dt); if (l.who === 'crew') l.act = 1; }
+    else if (l.who === 'crew') l.keys(0, dt);
   }
   // Переносит кисть с ручки на барабан и обратно поверх лебёдки, а не сквозь неё.
   overWinch(w, q, f) {
@@ -570,8 +626,9 @@ class Crew extends Person {
   serve() { if (!this.off) this.next = true; }           // рулевой поставил пустой бокал: налить ему
   update(sim, t, dt) {
     const V = this.v, S = smooth, D = 10, me = this.b.me;
-    // сидит под ветром; после поворота ждёт, доделывает начатое и переходит вперёд столика на другую скамью
-    const w = Math.abs(sim.awa) < 165 * RAD && Math.abs(sim.awa) > .12 ? -Math.sign(sim.awa) : this.side; if (w !== this.side) this.wait += dt; else this.wait = 0;
+    // сидит под ветром; после поворота ждёт, доделывает начатое и переходит вперёд столика на другую скамью.
+    // Когда напротив сидит второй, пересаживаться незачем: у каждого борта уже есть свой человек.
+    const w = !me.sit && Math.abs(sim.awa) < 165 * RAD && Math.abs(sim.awa) > .12 ? -Math.sign(sim.awa) : this.side; if (w !== this.side) this.wait += dt; else this.wait = 0;
     // Не меняем борт в середине переноса бокала через штурвал.
     // Если надо срочно выбрать шкот, работа у лебёдки остаётся доступна.
     // Поднятой бутылке нужно время на обратное движение. Начинаем
@@ -612,7 +669,7 @@ class Crew extends Person {
       if (ready && !prepare && !this.want && !this.wk && !sk && !alert && !away && !this.b.cleared) {
         this.next = false; this.forMe = true; this.clock = 4 * D;
       }
-      if (flip && !tug.on && !helm && !sk && this.wk <= 0 && !ea?.busy && !away) { this.side = w; this.wait = 0; }
+      if (flip && !tug.on && !helm && !sk && this.wk <= 0 && !ea?.busy && ea?.state !== 'pull' && !away) { this.side = w; this.wait = 0; }
     }
     this.wk = clamp(this.wk + (this.want && !tug.on && this.fr <= 0 && !sk && !this.hz && !ea?.busy ? dt / 1.52 : this.want && !sk ? 0 : -dt / 1.58), 0, 1); if (this.line) this.wl += clamp(this.line.side - this.wl, -dt * 2.45, dt * 2.45);
     if (this.wk <= 0 && !tug.on) this.k += clamp(this.side - this.k, -dt / 1.47, dt / 1.47);
@@ -725,7 +782,7 @@ class Crew extends Person {
     const life = this.life, ac = this.acts, fo = (1 - lift) * (1 - take) * (1 - drag) * (1 - su); this.sipClose = lift; this.near = Math.max(lift, drag, ea?.near || 0); this.mo = Math.max(lift, drag, teeth, ex, su > .3 ? 1 : 0, ea?.mouth || 0); life.free = fo > .95 && !ea?.busy && !tug.on; this.canCall = Math.max(sip, drag, teeth * fr, ex * fr, ea?.mouth || 0) < .25;
     const brace = load * fo, attention = this.attention = (this.attention || 0) + ((life.focus ? 1 : 0) - (this.attention || 0)) * (1 - Math.exp(-dt * 6));
     const slim = away ? gl.slim : 0, still = away ? 1 - .8 * smooth(.10, .32, gl.down) : 1;      // на трапе и у плиты держится за проём и качается вместе с лодкой
-    const ph = still * clamp(sim.phi, -.6, .6) * (.55 + .26 * brace), cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y); this.torso.rotation.set(-sim.pitch * .5 * cy * still - ph * sy + .05 + (away ? gl.lean : 0) + brace * .14 - (ac ? 0 : sip * .13) + life.tx * (1 - W) + .21 * Math.sin(su * Math.PI) + W * (.31 + .115 * far + .111 * lever + .08 * Math.max(0, this.press)) - heave * .10 - effort * (.05 + .15 * strain) + (this.forMe ? tip * (this.man ? .16 : .10) : 0) + fa * PL.x, fa * PL.y + (away ? gl.twist : 0) + pass * .65 + hz * near * .16 + (ln ? effort * .13 * turnH * ln.side : 0) + fo * life.yaw * (.14 + attention * .22), ph * cy + fa * PL.z - hz * near * .17 + fo * life.sw * .022 * (1 - brace));
+    const ph = still * clamp(sim.phi, -.6, .6) * (.55 + .26 * brace), cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y); this.torso.rotation.set(-sim.pitch * .5 * cy * still - ph * sy + .05 + (away ? gl.lean : 0) + brace * .14 - (ac ? 0 : sip * .13) + life.tx * (1 - W) + .21 * Math.sin(su * Math.PI) + W * (.31 + .115 * far + .111 * lever) - heave * .10 - effort * (.05 + .15 * strain) + (this.forMe ? tip * (this.man ? .16 : .10) : 0) + fa * PL.x, fa * PL.y + (away ? gl.twist : 0) + pass * .65 + hz * near * .16 + (ln ? effort * .13 * turnH * ln.side : 0) + fo * life.yaw * (.14 + attention * .22), ph * cy + fa * PL.z - hz * near * .17 + fo * life.sw * .022 * (1 - brace));
     life.step(dt, this.aim(me.hp), k * .28 * (1 - W), W); const mo = ac && ac.step(dt, life), dk = ac && !pour && fr > 0 ? ac.sip(c) : null, _q = this._mq || (this._mq = new THREE.Quaternion()), I = this._iq || (this._iq = new THREE.Quaternion());
     // У клипа глотка разные начальная и конечная позы. Уводим
     // его в нейтральное положение до паузы и смены цикла.
@@ -799,6 +856,7 @@ class Crew extends Person {
     }
     // руки за столом: правая на ножке бокала, левая на столе или на бутылке. У лебёдки: ближняя к борту крутит ручку, другая держит шкот
     this.gi.copy(g.matrix).invert();
+    const none = this.none * (1 - S(0, .3, wk));      // бокал унесли вниз: правая рука лежит на столе, а у лебёдки работает
     this.arm.forEach((a, i) => {
       const A = man ? man.joint(V[10], a.k + 'Arm') : V[10].set(a.s * .160, .392, 0).applyMatrix4(this.torso.matrix), H = V[11], h = a.hand;
       if (a.s < 0) { H.set(0, MUG.hold, 0).applyMatrix4(m.matrix); h.rotation.set(-th, .62 + .64 * lift, 0); }
@@ -863,7 +921,8 @@ class Crew extends Person {
           q.slerp(P.e.setFromEuler(h.rotation.set(.16, -a.s * .46, a.s * .32)), close);
         }
         if (a.s > 0 && gr < 1) { const tb = V[8].set(.255, ty + .096, .218), sm = this.lips(V[2], .004, .002, .010).sub(V[3].copy(P.held).applyQuaternion(q)).add(V[3].set(0, 0, PUFF.gap * drag)); if (mo) tb.lerp(P.g.set(.31 + hv.x * .7, .15 + hv.y * .74, .17 + hv.z), hu); else tb.lerp(P.g.set(.36, ty + .20 + .035 * life.gv + .05 * life.e, .27 + .03 * life.gv), life.ge * fo); tb.lerp(P.g.set(.23, ty + .087, .29), brace); tb.lerp(sm, drag); tb.z += .026 * Math.sin(drag * Math.PI); tb.x += .032 * Math.sin(drag * Math.PI); w.lerp(tb, 1 - gr); }
-        if (a.s < 0 && this.none > 0) { w.lerp(V[8].set(-.255, ty + .089, .218), this.none); q.slerp(P.rest || (P.rest = new THREE.Quaternion().setFromEuler(new THREE.Euler(.21, .62, -1.27))), this.none); }
+        if (a.s > 0) this.clearBelly(w, q, 1, (1 - gr) * (1 - S(0, .5, drag)) * (1 - su), hu);
+        if (a.s < 0 && none > 0) { w.lerp(V[8].set(-.255, ty + .089, .218), none); q.slerp(P.rest || (P.rest = new THREE.Quaternion().setFromEuler(new THREE.Euler(.21, .62, -1.27))), none); }
         if (a.s < 0 && hu > 0) { w.lerp(P.g.set(-.21 + hv.x * .8, .14 + hv.y * .74, .23 + hv.z), hu); { const o = Math.sin(Math.min(1, hu * 1.6) * Math.PI); w.x -= .05 * o; w.y -= .03 * o; w.z -= .03 * o; } q.slerp(mo.rq, .9 * hu); }      // отпускает ножку бокала вбок, чтобы не задеть чашу, и показывает рукой
         // При подъёме кружки локоть выходит в сторону, прежде чем
         // предплечье окажется над углом столешницы.
@@ -871,7 +930,7 @@ class Crew extends Person {
         // Над столом кисть уже поднялась: опускаем локоть, чтобы пить, не задирая плечо.
         const wing = seated * (1 - .8 * S(.62, 1, lift));
         const elbow = a.s > 0 ? .51 + .49 * drag + .35 * take : .60 + .28 * lift + .60 * wing;
-        const clasp = a.s < 0 ? (1-S(0,.35,hu)) * (1 - this.none) : S(.6,1,gr);
+        const clasp = a.s < 0 ? (1-S(0,.35,hu)) * (1 - none) : S(.6,1,gr);
         const grip = clasp * Math.max(1-S(0,.38,wn),S(.57,1,hw));
         const pole = V[4].set(a.s * lerp(lerp(elbow, .75, W), .10, slim), -1, lerp(-.36, -.70, slim));
         if (a.s < 0) pole.y += .60 * Math.max(wing, hz * (1 - su));
@@ -923,7 +982,7 @@ class Crew extends Person {
         const th = tug.on && tug.hand(a, w, q); if (th) { this.swing(a, A, w, pole, q, th.at, th.grip, dt); h.position.copy(w); tug.after(a); return; }
         const eh = gl && (away || gl.hands[a.s > 0 ? 0 : 1].k) && gl.hand(a, w, q, pole) || ea && ea.hand(a, w, q, H, grip, pole);
         this.swing(a, A, w, pole, q, eh ? eh.at : H, eh ? eh.grip : grip, dt); h.position.copy(H);
-        const stem = this.cup ? [.72, .76, .80, .82, .45] : [1.05, 1.15, 1.25, 1.30, .60]; if (this.none) stem.forEach((x, i) => { stem[i] = lerp(x, [.30, .36, .42, .48, .25][i], this.none); });
+        const stem = this.cup ? [.72, .76, .80, .82, .45] : [1.05, 1.15, 1.25, 1.30, .60]; if (none) stem.forEach((x, i) => { stem[i] = lerp(x, [.30, .36, .42, .48, .25][i], none); });
         if (a.s < 0) hu > 0 ? this.fingers(a.k, stem, [.18, .24, .32, .38, .10], S(0, .4, hu)) : this.fingers(a.k, stem, [1.05, 1.1, 1.1, 1.1, .5], wn); else { this.fingers(a.k, PUFF.fingers, [.72, .76, .80, .82, .45], gr * (1 - .65 * wn * (1 - hw))); this.cigaretteGrip(a, q); }
         if (wn > .5 && a.open > .01) this.fingers(a.k, [.95, 1.0, 1.05, 1.05, .45], [.28, .30, .36, .42, .12], a.open);
         if (eh) (gl && eh === gl.hands[a.s > 0 ? 0 : 1] ? gl : ea).after(a, w, q, dt);

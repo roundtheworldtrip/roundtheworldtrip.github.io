@@ -32,6 +32,7 @@ class Game {
   }
   // Чьими глазами смотрим: 'helm' у штурвала, 'sheets' на шкотах. Люди меняются местами, а вид остаётся за человеком.
   get eyes() { const me = this.swap.at === 'me'; return this.view === 'fp' ? me ? 'helm' : 'sheets' : this.view === 'crew' ? me ? 'sheets' : 'helm' : null; }
+  get steady() { return this.eyes === 'helm' && !this.me.out; }      // камера рулевого; когда он сам ушёл к лебёдке, смотрим как со шкотов
   get sails() { return this.swap.at === 'crew'; }      // игрок на шкотах, Сергей за штурвалом
   size() { this.redraw = true; const w = innerWidth, h = innerHeight;
     this.quality.max = RenderScale.limit();
@@ -130,13 +131,13 @@ class Game {
       if (P.size > 1) {
         if (!before) return;
         const k = before / gap();
-        if (this.eyes === 'helm') this.fov = clamp(this.fov * k, 24, 86);
+        if (this.steady) this.fov = clamp(this.fov * k, 24, 86);
         else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom * k, 36, 90);
         else if (this.view === 'free') this.fly.v.add(this.flyDir(0, 0, clamp(1 - k, -.12, .12) * 3));
         else { this.scenic = false; this.orb.d = clamp(this.orb.d * k, 6, 60); }
         return;
       }
-      if (d.r) { if (d.r.w !== 'lever' && !this.sails) d.r.l.drag(x, y, e.clientX, e.clientY); return; } this.looked += (Math.abs(x) + Math.abs(y)) * .004; if (this.eyes === 'helm') { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, lerp(DOWN, -.45, smooth(.5, 1.1, Math.abs(this.look.ty))), 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else if (this.view === 'free') { this.fly.ty -= x * .0042; this.fly.tq = clamp(this.fly.tq - y * .0036, -1.5, 1.5); } else { if (x || y) this.scenic = false; this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); } });
+      if (d.r) { if (d.r.w !== 'lever' && !this.sails) d.r.l.drag(x, y, e.clientX, e.clientY); return; } this.looked += (Math.abs(x) + Math.abs(y)) * .004; if (this.steady) { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, lerp(DOWN, -.45, smooth(.5, 1.1, Math.abs(this.look.ty))), 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else if (this.view === 'free') { this.fly.ty -= x * .0042; this.fly.tq = clamp(this.fly.tq - y * .0036, -1.5, 1.5); } else { if (x || y) this.scenic = false; this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); } });
     const up = e => { const d = P.get(e.pointerId); if (d && d.r) { d.r.l.release(); this.pull = null; }
       if (this.framed && e.type==='pointerup' && d && d.distance<6) this.frameView(false);
       else if (e.type === 'pointerup' && d && !d.r && d.distance < 6) this.onboard.hit(e.clientX, e.clientY);
@@ -144,7 +145,7 @@ class Game {
     };
     for (const b of document.querySelectorAll('#pads button,#flypad button')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { this.keys[k] = 1; b.setPointerCapture(e.pointerId); }); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { this.keys[k] = 0; }); }
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(n, up);
-    c.addEventListener('wheel', e => { e.preventDefault(); if (this.eyes === 'helm') this.fov = clamp(this.fov + e.deltaY * .03, 24, 86); else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom + e.deltaY * .035, 36, 90); else if (this.view === 'free') this.fly.v.add(this.flyDir(0, 0, -clamp(e.deltaY, -120, 120) * .03)); else { this.scenic = false; this.orb.d = clamp(this.orb.d * (1 + e.deltaY * .001), 6, 60); } }, { passive: false });
+    c.addEventListener('wheel', e => { e.preventDefault(); if (this.steady) this.fov = clamp(this.fov + e.deltaY * .03, 24, 86); else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom + e.deltaY * .035, 36, 90); else if (this.view === 'free') this.fly.v.add(this.flyDir(0, 0, -clamp(e.deltaY, -120, 120) * .03)); else { this.scenic = false; this.orb.d = clamp(this.orb.d * (1 + e.deltaY * .001), 6, 60); } }, { passive: false });
     const map = { KeyU: 'vCrew', KeyJ: 'vCabin', KeyO: 'bFrame', KeyY: 'bCall', KeyL: 'bLock', KeyM: 'bMap', KeyT: 'bSky', KeyR: 'bReef', KeyN: 'bSnd', KeyH: 'bHelp', KeyG: 'bJib', KeyB: 'bWine', KeyF: 'bSmoke', KeyX: 'bSit', KeyZ: 'bSwap', KeyK: 'bAuto', KeyI: 'bHide' };
     addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.paused) {
       if (!e.repeat && (['KeyP', 'Escape', 'KeyH'].includes(e.code) || ['Enter', 'Space'].includes(e.code) && document.activeElement.tagName !== 'SUMMARY')) { e.preventDefault(); this.pause(false); }
@@ -255,6 +256,9 @@ class Game {
   traded(at, time) {
     this.boat.crew.manual = this.sails; this.sipT = 12;
     if (this.sails) { this.ownAuto = this.auto; this.setAuto(false); } else this.setAuto(this.ownAuto ?? true);
+    this.refocus(time);
+  }
+  refocus(time) {                         // камера плавно переходит к новой позе того же человека
     if (time && this.eyes) this.onboard.startTransition(1.1, 0);
     this.onboard.reset(); this.onboard.yaw = this.onboard.pitch = 0; this.look.ty = this.look.y = 0; this.look.tp = this.look.p = LOOK; this.fov = FOV; this.snap = true;
   }
@@ -464,7 +468,7 @@ class Game {
   camera(dt, nested = false) {
     const S = this.sim, g = this.boat.g, L = this.look, C = this.cam;
     const eyes = this.eyes;
-    if (eyes === 'sheets') this.onboard.crew(dt);
+    if (eyes === 'sheets' || eyes && this.me.out) this.onboard.crew(dt);
     else if (this.view === 'cabin') this.onboard.cabin(this.paused ? 0 : dt);
     else if (eyes === 'helm') {
       const w = Math.abs(S.awa) < 165 * RAD ? Math.sign(S.awa) || -1 : this.side; if (w !== this.sideT) { this.sideW = (this.sideW || 0) + dt; if (this.sideW > .9) { this.sideT = w; this.sideW = 0; } } else this.sideW = 0;

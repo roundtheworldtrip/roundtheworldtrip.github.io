@@ -1,6 +1,6 @@
-// Шкот с места: сидящий дотягивается до верёвки, которая лежит рядом на скамье, и подбирает или травит её рукой.
+// Шкот с места: сидящий дотягивается до верёвки, которая лежит рядом на скамье, и подбирает её рукой.
 // Ближняя к носу рука тянет, вторая держит, пока первая возвращается. Верёвка проходит ровно столько, сколько ладонь.
-// К лебёдке встают, только когда тянет слишком сильно или верёвка на другом борту. Одинаково для обоих мужчин.
+// К лебёдке встают, когда тянет слишком сильно или надо потравить: до стопора с места не дотянуться. Одинаково для обоих мужчин.
 // Кому какая верёвка достанется, решает Crew.sheets. Всё в осях лодки, поворот кисти в осях фигуры.
 'use strict';
 const HAUL = .31, GAP = .13;               // ход руки и расстояние между кулаками на верёвке, м
@@ -17,13 +17,13 @@ class Tug {
   can(l) {
     const p = this.p, b = p.b, c = b.crew; if (!p.man || p.mix || l.held || Math.abs(c.k) !== 1) return false;
     if (this.role === 'crew') return c.k === l.side && c.side === c.k && c.wait < 1 && !c.off && !c.steer && !c.relief && !c.hz && c.wk <= 0 && !c.galley?.on;
-    return -c.k === l.side && p.sit && p.dn === 1 && p.sp === 1 && !p.act && !p.pendingGlass && !p.serving;
+    return -c.k === l.side && !p.out && p.sit && p.dn === 1 && p.sp === 1 && !p.act && !p.pendingGlass && !p.serving;
   }
   // Руки ещё заняты: бокал, приборы или сигарета у губ.
   get full() { const p = this.p; return !!p.eat?.busy || (this.role === 'crew' ? p.fr > 0 : (p.dr || 0) > .02 || p.lit > .5); }
   step(dt) {
     const A = this.ask; this.ask = null; if (!this.line) { if (!A) return; this.line = A.line; A.line.tug = this; this.u = .15; this.vel = 0; this.tight = true; this.age = 0; }
-    const l = this.line, mine = A && A.line === l; this.age += dt; this.linger = mine ? 1.1 : this.linger - dt; this.dir = mine ? A.dir : 0;
+    const l = this.line, mine = A && A.line === l; this.age += dt; this.linger = mine ? 2.2 : this.linger - dt; this.dir = mine ? A.dir : 0;
     if (l.held && this.a) { this.a = 0; }
     this.leave = this.linger <= 0 || !this.can(l) || !!A && !mine;
     if (!this.leave) { if (this.r > 0 || !this.full) this.r = Math.min(1, this.r + dt / .62); if (this.r === 1) this.a = Math.min(1, this.a + dt / .5); }
@@ -32,10 +32,10 @@ class Tug {
     this.open += ((this.tight ? 0 : 1) - this.open) * (1 - Math.exp(-dt * 16)); this.place(l);
   }
   pull(l, dt) {
-    const d = this.dir, h = l.hand(), way = d > 0 ? -1 : 1, top = way > 0 ? 1 : 0, left = u => Math.abs(u - this.u); let to = 0;
-    if (d) {                               // way: куда идёт рука вместе с верёвкой
-      if (this.tight ? left(top) < .02 : left(1 - top) < .02) this.tight = !this.tight;
-      const goal = this.tight ? top : 1 - top; to = Math.sign(goal - this.u) * (this.tight ? lerp(.7, 1.75, h) : 2.3) * clamp(left(goal) / .22, .12, 1);
+    const h = l.hand(), left = u => Math.abs(u - this.u); let to = 0;
+    if (this.dir) {                        // тянет к себе до конца, потом возвращает руку к рубке
+      const goal = this.tight ? 1 : 0; if (left(goal) < .02) this.tight = !this.tight;
+      to = Math.sign((this.tight ? 1 : 0) - this.u) * (this.tight ? lerp(.7, 1.75, h) : 2.3) * clamp(left(this.tight ? 1 : 0) / .22, .12, 1);
     }
     this.vel += clamp(to - this.vel, -dt * 14, dt * 14); const was = this.u; this.u = clamp(this.u + this.vel * dt, 0, 1);
     if (this.tight && this.u !== was) { const want = (was - this.u) * HAUL / 5, got = l.give(want); if (Math.abs(got) < Math.abs(want) * .2) { this.u = was; this.vel = 0; } }

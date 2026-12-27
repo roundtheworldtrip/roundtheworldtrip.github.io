@@ -130,7 +130,7 @@ function outfitFor(wx, wasCold = false, wet = 0) {
     const world = game('world'), crew = game('crew'), sky = game('sky'), base = game('game');
     const others = ['three', 'physics', 'water', 'spray', 'talk', 'acts', 'face', 'man', 'deck', 'fare', 'meal', 'galley', 'tug', 'boat', 'lines', 'swap', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon'];
     return Promise.all([...others.map(game), put('js/places.js'), put('js/day.js'), put('js/nature.js'), put('js/chat.js'),
-      world.then(() => put('js/shore.js')), crew.then(() => game('skipper')), Promise.all([sky, base]).then(() => put('js/trip.js'))]);
+      world.then(() => put('js/shore.js')), crew.then(() => Promise.all([game('skipper'), game('mate')])), Promise.all([sky, base]).then(() => put('js/trip.js'))]);
   }
   let boarding = false, seen = null;
   async function board() {

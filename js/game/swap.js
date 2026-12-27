@@ -9,7 +9,7 @@ class Swap {
   // Сразу, без перехода: при входе на борт или когда второй спит.
   now(who) {
     const { boat } = this.g, c = boat.crew, m = boat.me;
-    this.g.helm = who; this.stop();
+    this.g.helm = who; this.stop(); m.recall(this.g, 0);
     this.g.dining?.reset(); c.tug.reset(); m.tug.reset();
     if (this.at === who) return;
     c.k = c.side = Math.sign(c.k) || 1; c.fr = c.wk = c.hz = 0; c.job = null; c.linger = 0; m.act = m.pendingGlass = null;
@@ -20,7 +20,7 @@ class Swap {
   step(dt) {
     const g = this.g, c = g.boat.crew, m = g.boat.me;
     if (!this.phase) {
-      if (g.helm === this.at || !c.man || !m.man) return;
+      if (g.helm === this.at || !c.man || !m.man || m.out) return;      // у лебёдки: сначала вернётся
       if (g.dining?.active) { g.dining.finish(); return; }      // сначала убирают со стола
       this.phase = 'relief'; this.t = 0;
     }
@@ -52,7 +52,7 @@ class Swap {
     c.fit(); m.fit(); m.own(); c.man.shown = m.man.shown = null; c.mask(0);
     for (const l of c.lines || []) { l.release(); l.who = 'crew'; }
     [c.level, m.level] = [had ? m.level : 0, c.level]; m.has = true; m.act = m.pendingGlass = null; m.strideDir = null; m.teeth = held && time ? 1 : 0; m.sc = 8.6;
-    c.k = c.side = -c.k; c.wait = c.hz = 0; c.forMe = c.next = c.relief = false; c.ask = null; c.job = null; c.linger = c.q[0] = c.q[1] = 0;
+    c.k = c.side = -c.k; c.wait = c.hz = 0; c.forMe = c.next = c.relief = false; c.ask = null; c.job = c.plan = null; c.hang = 0; c.linger = c.q[0] = c.q[1] = 0;
     c.clock = c.level < .3 ? 40 : 0; c.restDir = null;
     // Скамья теперь другая: считаем, насколько посуда стоит в стороне от своих мест на ней.
     c.seat.position.set(Math.sign(c.k) * SIT.x, c.low, SIT.z); c.seat.rotation.y = -c.k * 1.26; c.seat.updateMatrix();

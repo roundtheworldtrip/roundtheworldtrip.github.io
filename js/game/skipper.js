@@ -30,7 +30,7 @@ class Skipper extends Person {
     this.m(new THREE.TorusGeometry(r, .019, 12, 10, .20).rotateZ(Math.PI / 2 - .10), M.ropeR, w);    // метка: когда она наверху, руль прямо
     Deck.wheel(this);
   }
-  // Сидя кисть ходит между коленом и лицом. На высоте столешницы она
+  // Сидя кисть ходит между бедром и лицом. На высоте столешницы она
   // обходит край снаружи: чем ближе к доске, тем дальше от неё в сторону скамьи.
   // К бокалу на столе правая рука идёт поверх доски.
   roundTable(w, q, f) {
@@ -100,13 +100,30 @@ class Skipper extends Person {
   get tug() { return this._tug || (this._tug = new Tug(this, 'me')); }
   tryGlass() {
     const to = this.sit ? 1 : 0;
-    if (this.dn !== to || this.sp !== to || Math.abs(this.b.crew.k) < 1 || this.serving || this.eat?.on || this.tug.on) return;
+    if (this.out || this.dn !== to || this.sp !== to || Math.abs(this.b.crew.k) < 1 || this.serving || this.eat?.on || this.tug.on) return;
     this.act = this.pendingGlass; this.pendingGlass = null;
     if (this.act === 'put') {
       this.has = true; this.level = 0; this.at = -.35 - .25 * this.dn;
     } else this.at = -.5 * this.dn;
   }
+  // Идёт к своей лебёдке, пока второй сидит напротив (js/mate.js). Возвращает false, если руки или рот ещё заняты.
+  lend(G, l) {
+    if (this.out || !this.man || this.mix || !this.sit || this.dn !== 1 || this.sp !== 1 || this.act || this.pendingGlass || this.serving || this.tug.on || this.eat?.busy || (this.dr || 0) > .02) return false;
+    if (!this.mate) this.mate = new Mate(this.b, this);
+    this.mate.start(l, -Math.sign(this.b.crew.k)); this.out = true; if (this.eat) this.eat.rest = true;
+    if (G.eyes === 'helm') G.refocus?.(1); return true;
+  }
+  recall(G, time) {                       // снова на своём месте за столиком
+    if (!this.out) return; const c = this.mate; this.mix = time ? c.freeze(time) : null; if (time) this.mix.hand = true; c.mix = c.job = null; c.linger = c.dir = 0; this.out = false;
+    this.teeth = this.smokes ? 1 : 0; this.sc = 8.6; this.lit = c.lit; this.strideDir = this.hid = null; this.man.shown = null; if (time && G.eyes === 'helm') G.refocus?.(1);
+  }
+  away(G, t, dt) {
+    const c = this.mate; c.smokes = this.smokes; c.quiet = this.quiet; this.wh.rotation.z = -G.sim.helm * 4.2; this.my.update(this.level, dt); this.dr = this.ey = this.near = 0;
+    if (G.eyes !== 'helm') c.mask(0); if (this.eat) this.eat.rest = true;
+    c.update(G.sim, t, dt); this.canCall = c.canCall; this.mo = c.mo; if (c.home) this.recall(G, LENT);
+  }
   update(G, t, dt) {
+    if (this.out) return this.away(G, t, dt);
     const V = this.v, S = smooth, sim = G.sim, g = this.g, own = G.eyes === undefined ? G.view === 'fp' : G.eyes === 'helm';      // own: камера в глазах того, кто у штурвала
     const cw = this.b.crew, to = this.sit ? 1 : 0;
     const pour = this.serving = cw.forMe && cw.clock % 10 < 6.9;
@@ -139,7 +156,7 @@ class Skipper extends Person {
     // Двойная интерполяция ускоряла ступню в середине прохода.
     const sk = Math.min(this.dn, Math.abs(cw.k)), k = S(0, 1, sk);
     const bench = -Math.sign(cw.k) || 1, wn = lerp(G.side, bench, k);
-    const cross = 1 - S(.66, 1, sk);
+    const cross = 1 - S(.36, 1, sk);
     // бокал: поставить на стол, взять, выпить, вернуть
     let reach = 0, carry = 0, tilt = 0, bring = 1; const c = this.at += dt;
     if (this.act === 'put') { reach = S(.1, 1.0, c) * (1 - S(1.35, 2.1, c)); bring = S(.1, 1.0, c); if (c > 2.2 + .4 * k) { this.act = null; this.b.crew.serve(); } }
@@ -248,7 +265,7 @@ class Skipper extends Person {
         R.addScaledVector(x, s * .05 * rim.up); R.z -= .031 * rim.up;
         q.slerp(P.lap[s < 0 ? 0 : 1],lap);
         this.grip(w,R,q,s,.015);
-        w.lerp(y.set(s * .168, .083, .138), lap); w.lerp(y.set(s * .185, .156, .142), lap * cross);   // встаёт и садится: руки прижаты, чтобы не зацепить столик
+        w.lerp(y.set(s * .222, .068, .045), lap); w.lerp(y.set(s * .185, .156, .142), lap * cross);   // встаёт и садится: руки прижаты, чтобы не зацепить столик
        
         let f = (1 - lap) * (1 - .75 * rim.up);
         if (pull > 0) { q.slerp(P.e.setFromEuler(h.rotation.set(-.1, -s * .3, 0)), pull); this.grip(y, z.copy(ln.H).applyMatrix4(this.gi), q, s, .012); w.lerp(y, pull); f = Math.max(f, pull); }
@@ -271,6 +288,7 @@ class Skipper extends Person {
           f = lerp(f, s < 0 ? of : 0, up);
         }
         if (k > .5) this.roundTable(w, q, s > 0 ? 1 : 1 - S(.1, .5, arm));
+        if (lap > 0) this.clearBelly(w, q, s, lap * (1 - S(0, .4, s < 0 ? arm : drag)) * (1 - pull), S(0, .6, gs));
         const glass = s < 0 && hold > .72;
         const contact = glass ? V[9].set(0, MUG.hold, 0).applyMatrix4(m.matrix).applyMatrix4(this.gi) : R;
         const grip = glass ? S(.72,1,hold) : 1-S(0,.56,Math.max(up,lap,pull));

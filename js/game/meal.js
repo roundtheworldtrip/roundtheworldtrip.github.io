@@ -101,7 +101,7 @@ class Eater {
       if (P.slide) this.goal.lerpVectors(a, end, k);
       if (P.t >= 1) this.path = null;
     }
-    if (this.path || this.step1 === 2 || this.state === 'away' && this.step1 > 0) { G.position.copy(this.goal).applyMatrix4(g.matrix); G.rotation.y = g.rotation.y; }
+    if (this.path || this.step1 === 2 || this.state === 'away' && this.step1 > 0) { G.position.copy(this.goal).applyMatrix4(g.matrix); G.rotation.y += clamp(wrapPi(g.rotation.y - G.rotation.y), -4 * dt, 4 * dt); }      // тарелку с другого борта поворачивает к себе, а не рывком
   }
   // Взять приборы. Одна рука может держать край миски.
   take(dt, p, M, L, R, calm) {

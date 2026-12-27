@@ -1,16 +1,17 @@
 // Проводка шкотов: верёвка от паруса идёт по крыше рубки через стопор на лебёдку, с неё к рулевому.
-// Стопор держит верёвку сам, но пускает её на себя. Открытый стопор отдаёт шкот: чем сильнее тянет парус, тем быстрее.
+// Стопор держит верёвку сам, но пускает её на себя, поэтому выбирают всегда при закрытом стопоре. Открывают его, только чтобы
+// потравить: один раз, сразу на сколько нужно, и потом закрывают. Чем сильнее тянет парус, тем быстрее уходит шкот.
 // Слабую верёвку выбирают руками, перехватывая по очереди. За ручку лебёдки берутся, когда руками уже не вытянуть.
 // Гика-шкот идёт через тали и рукой тянется дольше, стаксель-шкот приходит на лебёдку напрямую.
 // Отдавая, верёвку придерживают ладонью на витках: она уходит порциями, а не рывком.
 'use strict';
-const PULL = .15, TURN = .04, REACH = .325;            // какую часть шкота выбирает один перехват и один оборот лебёдки
+const PULL = .15, TURN = .04, REACH = .325, STAY = 1.1, SHUT = .06;            // какую часть шкота выбирает один перехват и один оборот лебёдки; STAY: сколько секунд рука ждёт на рычаге следующей команды, SHUT: стопор закрыт
 class Line {
   constructor(game, side, col) {
     this.g = game; this.side = side; this.k = side > 0 ? 'm' : 'j'; this.prop = side > 0 ? 'sheet' : 'jib'; this.name = side > 0 ? 'гика-шкот' : 'стаксель-шкот';
     this.s = 0; this.back = false; this.pay = 0; this.open = false; this.ease = false; this.ang = .9; this.drum = 0; this.lev = 0; this.act = 0; this.held = null; this.who = 'me'; this.H = new THREE.Vector3(0, 1.3, 1); this.busy = 0;
     this.soft = side > 0 ? [.62, 1.15] : [.38, .85];      // при какой тяге рука начинает уступать и при какой уже не справляется
-    this.grind = false; this.dwell = 0; this.ho = 0; this.hk = 0; this.surge = 0; this.releaseTime = 0;
+    this.grind = false; this.dwell = 0; this.ho = 0; this.hk = 0; this.surge = 0; this.releaseTime = this.stay = 0;
     this.cx = side * .373; this.wx = side > 0 ? .47 : -.55; this.wz = .74; this.y0 = 1.285;
     const G = this.grp = new THREE.Group(), M = game.boat.M; game.boat.g.add(G);
     const add = (geo, mat, x, y, z, p) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (p || G).add(m); return m; };
@@ -61,10 +62,11 @@ class Line {
   haul(v) { const k = v * this.hand(), m = Math.min(k, 1 - this.s); this.s += m; this.act = 1; this.give(-m * PULL); }
   crank(a) { this.ang += a; this.act = Math.max(this.act, .01); this.busy = .25; this.give(-a / 6.283 * TURN); }
   toggle() { this.who = 'me'; this.open = !this.open; }
-  keys(dir, dt) {                         // −1 выбирать, +1 держать стопор открытым
+  keys(dir, dt) {                         // −1 выбирать, +1 травить через открытый стопор
     this.ease = dir > 0;
-    if (this.ease) this.open = false;
+    if (dir) { this.open = false; this.stay = dir > 0 ? STAY : 0; }
     if (dir < 0) {
+      if (this.lev > SHUT) return;        // сначала закрывают стопор, потом выбирают
       if (this.choose(dt)) { this.crank(dt * 5.65 / (1 + .20 * this.load)); return; }
       // Перехват за перехватом: одна рука тянет, вторая возвращается к барабану.
       // Верёвка проходит ровно столько, сколько прошла ладонь. Тугая идёт медленнее.
@@ -94,15 +96,15 @@ class Line {
   }
   run(dt) {                               // стопор открыт: шкот уходит сам
     const crew = this.who === 'crew' && !this.tug;
-    this.releaseTime = crew && this.ease ? Math.min(.95, this.releaseTime + dt) : 0;
-    // Матрос сначала переносит руку через барабан. Запоминаем и короткие
-    // нажатия: в первые доли секунды верёвка идёт медленнее под ладонью.
-    const free = this.free || this.tug?.works && this.tug.dir > 0;
-    const goal = free ? (crew && this.ease ? smooth(.31, .75, this.releaseTime) : 1) : 0;
+    // Рычаг двигает рука: пока она несёт его вверх, верёвка ещё стоит. После команды рычаг
+    // не бросают сразу, чтобы короткие нажатия подряд не хлопали стопором.
+    const up = this.free || this.stay > 0; this.stay = Math.max(0, this.stay - dt);
+    this.releaseTime = crew && up && !this.open ? Math.min(.95, this.releaseTime + dt) : 0;
+    const goal = up ? (crew && !this.open ? smooth(.31, .75, this.releaseTime) : 1) : 0;
     this.lev += (goal - this.lev) * -Math.expm1(-(crew ? 12 : 18) * dt);
     this.busy -= dt; if (this.free && this.held !== 'tail' && this.busy <= 0 && (this.act < .9 || this.who === 'crew')) {
       this.surge += dt * 6.6; const slip = this.who === 'crew' ? .35 + 2.05 * Math.max(0, Math.sin(this.surge)) : 1;
-      this.give(dt * slip * (.07 + .27 * Math.min(this.load, 1.2)) * (crew ? lerp(.19, 1, this.lev) : 1));
+      this.give(dt * slip * (.07 + .27 * Math.min(this.load, 1.2)) * (crew ? smooth(.35, .85, this.lev) : 1));
     }
     if (!this.held) { this.act = Math.max(0, this.act - dt * 1.6); if (!this.act) { this.s = 0; this.back = false; } }
   }

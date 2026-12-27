@@ -55,7 +55,7 @@ class Trip extends Game {
   swapped() { }
   // Поменялись местами. Камера остаётся у глаз того же человека.
   traded(at, time) {
-    if (time && this.eyes) this.onboard.startTransition(1.1, 0); this.onboard.reset(); this.onboard.yaw = this.onboard.pitch = 0; this.look.ty = this.look.y = 0; this.look.tp = this.look.p = LOOK; this.fov = FOV; this.snap = true; this.rest = 110;
+    this.refocus(time); this.rest = 110;
   }
   releaseInput() { this.main.release(); this.jibR.release(); }
   setView(v) {
@@ -94,7 +94,7 @@ class Trip extends Game {
       const x = e.clientX - d.x, y = e.clientY - d.y;
       d.x = e.clientX; d.y = e.clientY; d.distance += Math.hypot(x, y);
       if (P.size > 1) { if (before) this.near(before / gap()); return; }
-      if (this.eyes === 'helm') { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, DOWN, 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else if (this.close) { this.close.y -= x * .005; this.close.p = clamp(this.close.p + y * .004, -.4, 1); } else { this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); }
+      if (this.steady) { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, DOWN, 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else if (this.close) { this.close.y -= x * .005; this.close.p = clamp(this.close.p + y * .004, -.4, 1); } else { this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); }
     });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(n, e => {
       const d = P.get(e.pointerId); P.delete(e.pointerId);
@@ -104,7 +104,7 @@ class Trip extends Game {
     for (const n of ['keydown', 'keyup']) addEventListener(n, e => { if (this.view === 'cabin' || n === 'keyup') this.keys[e.code] = n === 'keydown'; });      // по каюте можно пройтись
     c.addEventListener('wheel', e => { e.preventDefault(); this.near(1 + e.deltaY * .001); }, { passive: false });
   }
-  near(k) { if (this.eyes === 'helm') this.fov = clamp(this.fov * k, 24, 86); else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom * k, 36, 90); else if (this.close) this.close.k = clamp(this.close.k * k, .5, 2.5); else this.orb.d = clamp(this.orb.d * k, 6, 70); }
+  near(k) { if (this.steady) this.fov = clamp(this.fov * k, 24, 86); else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom * k, 36, 90); else if (this.close) this.close.k = clamp(this.close.k * k, .5, 2.5); else this.orb.d = clamp(this.orb.d * k, 6, 70); }
 
   // ---------- погода и свет ----------
   weather(now) {
@@ -274,7 +274,7 @@ class Trip extends Game {
     // Ближняя граница кадра: чем она дальше, тем точнее глубина вдали. При 9 см дома за километр мерцали.
     if (this.view === 'orb') C.near = 1.2;
     else if (this.eyes) {
-      const crew = this.eyes === 'sheets', actor = crew ? this.boat.crew : this.me;
+      const crew = this.eyes === 'sheets', actor = crew ? this.boat.crew : this.me.out ? this.me.mate : this.me;
       const close = actor.act || actor.tug.on || (crew && this.dining.galley.on)
         ? 1 : smooth(0, .18, actor.near || 0);
       C.near = lerp(.14, C.near, close);

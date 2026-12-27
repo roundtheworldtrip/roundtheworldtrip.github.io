@@ -51,7 +51,7 @@ class Talk {
     const c = a[Math.floor(Math.random() * a.length)]; mine[c.id] = [use(mine, c) + 1, ++this.heard.n]; try { localStorage.setItem('parusnik.talk', JSON.stringify(this.heard)); } catch (e) { } return c;
   }
   get ready() { return !!(this.v.crew && this.v.me); }
-  away(w) { const p = this.man(w); return p === this.G.boat.crew ? p.wk > 0 || p.want || p.fr < 1 : false; }      // кто-то у лебёдки: разговор ждёт
+  away(w) { const p = this.man(w); return !!p.out || p === this.G.boat.crew ? p.wk > 0 || p.want || p.fr < 1 : false; }      // кто-то у лебёдки: разговор ждёт
   // просит не подносить бокал и сигарету ко рту: человек говорит или сейчас ответит
   hold(w) { return this.who === w || !this.who && this.left > 0 && this.next === w && this.wait < 1.2; }
   start(w, kind) { this.speak(w, this.pick(w, kind) || this.pick(w, SAY)); }
