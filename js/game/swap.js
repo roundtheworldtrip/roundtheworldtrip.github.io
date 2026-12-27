@@ -10,6 +10,7 @@ class Swap {
   now(who) {
     const { boat } = this.g, c = boat.crew, m = boat.me;
     this.g.helm = who; this.stop();
+    this.g.dining?.reset();
     if (this.at === who) return;
     c.k = c.side = Math.sign(c.k) || 1; c.fr = c.wk = c.hz = 0; c.job = null; c.linger = 0; m.act = m.pendingGlass = null;
     this.trade(0); m.sit = false; m.dn = m.sp = 0; m.desk = null; Object.assign(MINE, RAIL); m.mix = c.mix = null;
@@ -20,6 +21,7 @@ class Swap {
     const g = this.g, c = g.boat.crew, m = g.boat.me;
     if (!this.phase) {
       if (g.helm === this.at || !c.man || !m.man) return;
+      if (g.dining?.active) { g.dining.finish(); return; }      // сначала убирают со стола
       this.phase = 'relief'; this.t = 0;
     }
     this.t += dt;

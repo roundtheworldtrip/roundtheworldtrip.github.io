@@ -83,13 +83,15 @@ class Deck {
   // Тени у мест опоры сдвигаются вместе с посудой. Координаты —
   // в метрах относительно столешницы, даже на крене и при смене борта.
   static contacts(mesh, person) {
-    const feet = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const feet = Array.from({ length: 5 }, () => new THREE.Vector3());      // бутылка, два бокала, две тарелки
     mesh.onBeforeRender = () => {
       const me = person.b.me;
       feet[0].copy(person.bot.position).applyMatrix4(person.seat.matrix);
       feet[1].copy(person.mug.position).applyMatrix4(person.seat.matrix);
+      if (!person.bot.visible) feet[0].set(0, TBL.y + 1, 0); if (!person.mug.visible) feet[1].set(0, TBL.y + 1, 0);      // унесли вниз
       if (me && me.mug.visible) feet[2].copy(me.mug.position);
       else feet[2].set(0,TBL.y+1,0);
+      for (let i = 0; i < 2; i++) { const d = person.b.dishes?.[i]; if (d) feet[3 + i].copy(d.position); else feet[3 + i].set(0, TBL.y + 1, 0); }
       for (const p of feet) { p.y -= TBL.y; p.z -= TBL.z; }
     };
     mesh.material.onBeforeCompile = shader => {
@@ -98,7 +100,7 @@ class Deck {
       shader.vertexShader = attr + shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\ntablePoint=position;');
       shader.fragmentShader = attr + `
-        uniform vec3 propFeet[3];
+        uniform vec3 propFeet[5];
         float contact(vec3 p, float radius, float dark) {
           float h = abs(p.y), r = length(p.xz);
           float base = 1.-smoothstep(.0,.06,h);
@@ -109,7 +111,9 @@ class Deck {
       ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
         float occ = contact(propFeet[0]-tablePoint,.036,.78)
                   * contact(propFeet[1]-tablePoint,.034,.43)
-                  * contact(propFeet[2]-tablePoint,.034,.43);
+                  * contact(propFeet[2]-tablePoint,.034,.43)
+                  * contact(propFeet[3]-tablePoint,.064,.52)
+                  * contact(propFeet[4]-tablePoint,.064,.52);
         outgoingLight *= occ;
         #include <opaque_fragment>`);
     };

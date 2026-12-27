@@ -1,6 +1,7 @@
 // О чём бормочут: тему берём из того, что рядом с яхтой. Кто заговорил, над тем на пару секунд всплывает значок, и оба смотрят в ту сторону.
 'use strict';
 const SIGNS = {
+  meal: '<path d="M3 11h18a9 9 0 0 1-6 8.500V21H9v-1.500A9 9 0 0 1 3 11zM8.500 3c1.500 1.500-1 2.500 0 4.500M12.500 3c1.500 1.500-1 2.500 0 4.500M16.500 3c1.500 1.500-1 2.500 0 4.500"/>',
   church: '<path d="M12 2v5M10 4h4M7 21v-8c0-3 5-3.500 5-6 0 2.500 5 3 5 6v8M4 21h16M12 21v-4"/>', mosque: '<path d="M5 21v-7c0-4 6-4 7-8 1 4 7 4 7 8v7zM12 3v3M20.500 21V8M3.500 21V8M11 21v-3.500h2V21"/>', town: '<path d="M3 21V11l5-4 5 4v10M13 21v-8h8v8M2 21h20M6.500 14h3M6.500 17.500h3M16 16.500h2"/>', house: '<path d="M3 12l9-8 9 8M6 10v11h12V10M10 21v-6h4v6"/>', forest: '<path d="M8 3L3.500 11h2.200L3 16h10l-2.700-5h2.200zM8 16v5M16.500 7L13.500 13h1.600L13.500 17H20l-1.800-4h1.600zM16.700 17v4"/>',
   star: '<path d="M12 3l2.700 5.800 6.300.7-4.700 4.300 1.300 6.200-5.600-3.200L6.400 20l1.300-6.200L3 9.500l6.300-.7z"/>', bridge: '<path d="M2 9h20M2 15h20M2 9l5 6 5-6 5 6 5-6M5 15v6M19 15v6"/>', statue: '<path d="M8 21h8M9.500 21v-6h5v6M12 15v-4M9 9c1.500 2 4.500 2 6 0M7 11l3-2.500M17 6l-3 2.500"/><circle cx="12" cy="5" r="2"/>',
   wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2.500 2.500 0 1 1-2.500 2.500"/>', calm: '<path d="M3 14c2.500-2 4-2 6 0s4 2 6 0 3.500-2 6 0M3 19c2.500-2 4-2 6 0s4 2 6 0 3.500-2 6 0"/><circle cx="12" cy="6.500" r="3"/>', rain: '<path d="M7 14h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.200 5.500 4.300 4.300 0 0 0 7 14zM8 17l-1 3.500M12.500 17l-1 3.500M17 17l-1 3.500"/>', snow: '<path d="M12 2v20M3.300 7l17.400 10M3.300 17L20.700 7M9.500 3.500L12 6l2.500-2.500M9.500 20.500L12 18l2.500 2.500"/>', bolt: '<path d="M13 2L5 13.500h6L10 22l9-12h-6z"/>',
@@ -29,6 +30,7 @@ class Chat {
     const T = this.T; if (T.talk.calling || !T.shore) return; if (!this.topic || this.told > 2 && Math.random() < .5) { this.topic = this.pick(); this.told = 0; this.look = T.t; } else this.told++;
     if (this.told < 2) { this.by = w; this.till = T.t + (this.told ? 2 : 3.2); this.el.innerHTML = '<svg viewBox="0 0 24 24">' + SIGNS[this.topic.k] + '</svg>'; }
   }
+  sign(k, w) { this.by = w; this.till = this.T.t + 5; this.el.innerHTML = '<svg viewBox="0 0 24 24">' + SIGNS[k] + '</svg>'; this.topic = null; }
   // Смотрят туда первые секунды темы: заговоривший сразу, другой чуть позже.
   gaze(k) { const o = this.topic, t = this.T.t - (this.look ?? -99) - (k === this.by ? 0 : .7); if (!o?.at || t < 0 || t > 3.6) return null; return this.T.boat.g.worldToLocal((this.g || (this.g = { crew: new THREE.Vector3(), me: new THREE.Vector3() }))[k].copy(o.at)); }
   step() {

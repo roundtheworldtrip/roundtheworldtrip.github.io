@@ -103,14 +103,14 @@
   }
 
   // ---------- борт ----------
-  const ORDER = ['world', 'physics', 'sky', 'water', 'spray', 'talk', 'acts', 'face', 'man', 'deck', 'crew', 'skipper', 'boat', 'lines', 'swap', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon', 'game'];
-  const put = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5jtpco'; s.async = false; s.onload = ok; s.onerror = () => no(new Error(u)); document.head.append(s); });
+  const ORDER = ['world', 'physics', 'sky', 'water', 'spray', 'talk', 'acts', 'face', 'man', 'deck', 'crew', 'skipper', 'fare', 'meal', 'galley', 'boat', 'lines', 'swap', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon', 'game'];
+  const put = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5kfwmd'; s.async = false; s.onload = ok; s.onerror = () => no(new Error(u)); document.head.append(s); });
   let boarding = false, seen = null;
   async function board() {
     if (boarding) return; boarding = true; document.body.classList.add('boarding'); $('fail').hidden = true;
     let ac = trip?.ac || null; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { }
     try {
-      if (!trip) { await Promise.all([put('js/game/three.js'), ...ORDER.map(n => put(`js/game/${n}.js`)), put('js/places.js'), put('js/shore.js'), put('js/day.js'), put('js/nature.js'), put('js/chat.js'), put('js/trip.js')]); trip = Trip.make($('scene'), voy); trip.onview = seen; Object.defineProperty(trip, 'offset', { get: () => offset }); if (ac) { trip.ac = ac; trip.deckSound = new DeckSound(ac, trip); } put('js/game/moves.js'); put('js/game/voices.js'); }
+      if (!trip) { await Promise.all([put('js/game/three.js'), ...ORDER.map(n => put(`js/game/${n}.js`)), put('js/places.js'), put('js/shore.js'), put('js/day.js'), put('js/nature.js'), put('js/chat.js'), put('js/trip.js')]); trip = Trip.make($('scene'), voy); trip.onview = seen; Object.defineProperty(trip, 'offset', { get: () => offset }); if (ac) { trip.ac = ac; trip.deckSound = new DeckSound(ac, trip); } put('js/game/moves.js'); put('js/game/food.js'); put('js/game/voices.js'); }
       document.body.classList.add('aboard'); trip.onlag = () => trip.resume(minute().then(tick)); await trip.enter(); document.body.classList.remove('boarding'); history.replaceState(null, '', '#bort'); panel();
     } catch (e) { console.error(e); document.body.classList.remove('boarding', 'aboard'); $('fail').hidden = false; trip = trip?.shore ? trip : null; }
     boarding = false;

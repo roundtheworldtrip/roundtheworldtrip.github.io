@@ -67,19 +67,19 @@ class Watch {
     if (s.aground) return ask ? this.speak('ground', 'Киль на дне. Снимемся с мели и вернёмся на глубину.', 'sea', true) : null;
     if (this.shallow && !this.minded && fresh('shoal', 18)) return this.speak('shoal', 'Впереди мель! Уводи на глубину.', 'sea', true);
     if (this.shallow || (!ask && this.active?.urgent)) return null;
-    if (gybing && fresh('boom', 18)) return this.speak('boom', 'Берегись гика! Сейчас перебросит.', 'sail', true);
+    if (gybing && fresh('boom', 18)) return this.speak('boom', 'Александр, берегись гика! Сейчас перебросит.', 'sail', true);
     if (!free || (!ask && (this.time < this.next || this.time < 3))) return null;
     if (heelTime > 1.4 && fresh('heel', 90)) {
       return this.speak('heel', s.reef < 2 && s.tws * KN > 20 ? 'Кренит сильно. Пора брать рифы.' : auto ? 'Ложимся на борт. Держись!' : 'Ложимся на борт. Чуть отпусти грот.', 'sail');
     }
     if (irons > 3 && fresh('irons', 35)) return this.speak('irons', this.mate ? 'Встали носом к ветру. Скажи, куда отвернуть.' : 'Встали носом к ветру. Держи руль, пока парус не наполнится.', 'man');
-    if (gustTime > .45 && gustTime < 3 && fresh('gust', 40)) return this.speak('gust', 'Порыв! Видишь, как потемнела вода?', 'sail');
+    if (gustTime > .45 && gustTime < 3 && fresh('gust', 40)) return this.speak('gust', 'Порыв, Александр! Видишь, как потемнела вода?', 'sail');
     if (tack && fresh('tack', 28)) { this.newTack = -Infinity; return this.speak('tack', 'Есть поворот! Парус снова тянет.', 'man'); }
     if (!auto && flutter > 5 && fresh('flutter', 55)) return this.speak('flutter', 'Грот долго полощет. Кромка у мачты вся ходуном.', 'sail');
     if (!ask) return null;
-    if (this.time < .05 && !s.tws) return this.speak('start', 'Я на шкотах. Руль твой!', 'man');
+    if (this.time < .05 && !s.tws) return this.speak('start', 'Александр, руль твой! Я на шкотах.', 'man');
     if (angle < 33) return this.speak('head', this.mate ? 'Ветер в нос. Подскажи курс в сторону, поймаем тягу.' : 'Ветер в нос. Отверни немного, поймаем тягу.', 'man');
-    if (auto && angle < 120 && (s.bub.m > .5 || s.choke > .4 || s.over() && s.effAll() < .84)) return this.speak('working', 'Я займусь шкотами. Следи за курсом.', 'sail');
+    if (auto && angle < 120 && (s.bub.m > .5 || s.choke > .4 || s.over() && s.effAll() < .84)) return this.speak('working', 'Александр, я займусь шкотами. Следи за курсом.', 'sail');
     if (s.bub.m > .5) return this.speak('trim', 'Кромка грота дрожит. Можно немного выбрать синий шкот.', 'sail');
     if (s.choke > .4 && angle < 120) return this.speak('jib', 'Стаксель мешает гроту. Немного отпусти красный шкот.', 'sail');
     if (angle < 120 && s.over() && s.effAll() < .84) return this.speak('tight', 'Парус перетянут. Потрави до первой дрожи и чуть подбери.', 'sail');
