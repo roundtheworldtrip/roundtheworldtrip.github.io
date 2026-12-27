@@ -211,6 +211,12 @@ class Onboard {
     const nz = clamp(p.z + dt * v.z, -.925, .58);
     if (nz >= -.14 || Math.abs(p.x) > .305) p.z = nz;
   }
+  // Игрок на трапе или под люком: Сергей подождёт, а потом попросит посторониться.
+  inWay(dt) {
+    const way = this.g.view === 'cabin' && (this.progress < 1 || this.leaving || this.walk.z > .06 && !this.seat);
+    if (way && this.progress === 1 && !this.leaving && (this.held = (this.held || 0) + dt) > 2) this.walk.z -= dt * .45;
+    if (!way) this.held = 0; return way;
+  }
   cabin(dt) {
     const g = this.g, C = g.cam, b = g.boat, p = this.walk;
     this.look(dt);
@@ -245,12 +251,17 @@ class Onboard {
     b.crew.g.visible = b.crew.smoke.visible = gone !== b.crew || t > .87;
     b.me.g.visible = gone !== b.me || t > .72;
     g.spray.pts.visible = false;
-    b.slider.position.z = -.44 * smooth(.09, .43, t);
-    b.boards.position.y = -.78 * smooth(.095, .39, t);
-    b.boards.visible = t < .39;
+    if (b.galley) Galley.hatch(b, t);
+    else {
+      b.slider.position.z = -.44 * smooth(.09, .43, t); b.boards.position.y = -.78 * smooth(.095, .39, t); b.boards.visible = t < .39;
+    }
+    // Сергей готовит у плиты: проходим у него за спиной и не идём сквозь него.
+    const cooking = !!b.galley?.on && b.galley.down > .5;
+    this.aside = clamp((this.aside || 0) + (cooking ? dt : -dt) / .5, 0, 1);
     const sit = smooth(0, 1, this.seated), side = this.bench || 1;
     this.eye.copy(p).lerp(this.dir.set(side * .526, 1.014, -.46), sit);
     this.eye.y += .026 * Math.sin(sit * Math.PI);
+    if (this.aside) { const near = smooth(.02, .22, p.z) * smooth(0, 1, this.aside) * (1 - sit); this.eye.x = lerp(this.eye.x, Math.max(this.eye.x, .215), near); }
     this.eye.lerp(this.dir.set(0, 1.563, 1.304), 1 - down);
     const around = smooth(.18, .86, b.crew.wk) * (1 - smooth(.03, .52, down));
     this.eye.x -= .251 * around * b.crew.wl;

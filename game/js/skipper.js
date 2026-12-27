@@ -89,7 +89,7 @@ class Skipper extends Person {
     });
   }
   get busy() { return !!this.act; }
-  put() { if (!this.has) { this.pendingGlass = 'put'; this.tryGlass(); } }
+  put() { if (this.b.cleared && this.sit) return; if (!this.has) { this.pendingGlass = 'put'; this.tryGlass(); } }
   drink() {
     if (this.has && !this.act && !this.serving && this.level > .12) {
       this.pendingGlass = 'sip'; this.tryGlass();

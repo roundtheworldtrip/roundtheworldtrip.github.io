@@ -88,6 +88,7 @@ class Deck {
       const me = person.b.me;
       feet[0].copy(person.bot.position).applyMatrix4(person.seat.matrix);
       feet[1].copy(person.mug.position).applyMatrix4(person.seat.matrix);
+      if (!person.bot.visible) feet[0].set(0, TBL.y + 1, 0); if (!person.mug.visible) feet[1].set(0, TBL.y + 1, 0);      // унесли вниз
       if (me && me.mug.visible) feet[2].copy(me.mug.position);
       else feet[2].set(0,TBL.y+1,0);
       for (let i = 0; i < 2; i++) { const d = person.b.dishes?.[i]; if (d) feet[3 + i].copy(d.position); else feet[3 + i].set(0, TBL.y + 1, 0); }

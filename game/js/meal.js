@@ -42,6 +42,10 @@ class Eater {
   snack(key) {                            // стоя у штурвала: из кармана, правой рукой
     if (this.on) return false; const M = this.meal = new Fare(key); M.ware.visible = false; M.pocket = true; this.b.g.add(M.g); this.to('pocket'); return true;
   }
+  serve(M) {                              // тарелку принесли и поставили: M уже на столике
+    if (this.meal) this.drop(this.meal); this.meal = M; M.side = this.side; this.quiet = 0; this.to('wait');
+  }
+  gone() { this.meal = this.clip = null; this.to('off'); }      // посуду унесли
   finish() { if (this.on && this.meal) this.meal.over = true; }
   reset() {                               // мгновенно убрать всё
     if (this.meal) this.drop(this.meal); this.meal = this.clip = null; this.state = 'off'; this.slide = null; for (const h of this.hands) { h.mode = h.tool = null; h.on = false; h.k = 0; h.f = 1; } this.k = this.lean = this.leanTo = this.gape = this.chew = this.mouth = this.near = this.look = 0;
@@ -53,10 +57,10 @@ class Eater {
     const p = this.p, M = this.meal, L = this.hands[0], R = this.hands[1]; if (!p.man) { if (this.on) this.reset(); return; }
     this.t += dt; for (const h of this.hands) { if (h.on) h.f = Math.min(1, h.f + dt / h.dur); if (h.on && !h.mode && h.f >= 1) h.on = false; h.mix = Math.min(1, h.mix + dt / .3); }
     const calm = !this.rest; this.quiet = calm ? (this.quiet || 0) + dt : 0;
-    const eating = this.state === 'eat', want = this.state === 'off' || this.state === 'wait' ? 0 : 1; this.k += clamp(want - this.k, -dt / .8, dt / .8); this.lean += (this.leanTo * want - this.lean) * (1 - Math.exp(-dt * 3.2));
+    const eating = this.state === 'eat', idle = this.state === 'off' || this.state === 'wait' || this.state === 'done', want = idle ? 0 : 1; this.k += clamp(want - this.k, -dt / .8, dt / .8); this.lean += (this.leanTo * want - this.lean) * (1 - Math.exp(-dt * 3.2));
     if (M) M.settle(dt);
     if (this.chew > 0) this.chew = Math.max(0, this.chew - dt);
-    if (!eating) { this.gape = Math.max(0, this.gape - dt * 4); this.mouth = Math.max(0, this.mouth - dt * 3); this.near = Math.max(0, this.near - dt * 3); this.look += ((this.state === 'off' || this.state === 'wait' ? 0 : .8) - this.look) * (1 - Math.exp(-dt * 4)); }
+    if (!eating) { this.gape = Math.max(0, this.gape - dt * 4); this.mouth = Math.max(0, this.mouth - dt * 3); this.near = Math.max(0, this.near - dt * 3); this.look += ((idle ? 0 : .8) - this.look) * (1 - Math.exp(-dt * 4)); }
     if (this.slide) this.push(dt);
     Eater.prototype[this.state]?.call(this, dt, p, M, L, R, calm);
   }
@@ -116,19 +120,19 @@ class Eater {
   release(h) {                            // прибор остаётся там, где лежал сначала: на тарелке
     const o = this.meal.tools[h.tool]; if (!o) return; const M = this.meal; M.g.updateMatrixWorld(true); o.updateWorldMatrix(true, false); this.M.copy(M.g.matrixWorld).invert().multiply(o.matrixWorld).decompose(o.position, o.quaternion, this.v[0]); M.g.add(o); M.settling = 0; h.tool = null;
   }
-  lying(name, pos, dir) {                 // как прибор лежит на посуде: место щепотки и куда смотрит конец, оси посуды
+  lying(name, pos, dir, M = this.meal) {                 // как прибор лежит на посуде: место щепотки и куда смотрит конец, оси посуды
     const s = name === 'fork' ? 1 : -1, H = HELD[name];
     if (name === 'food') { dir.set(.75, 0, .66); return pos.set(0, .030, 0); }
-    if (this.meal.F.dish === 'bowl') { dir.set(.52, -.50, .69).normalize(); return pos.set(.010, .020, .012).addScaledVector(dir, -H.len); }
+    if (M.F.dish === 'bowl') { dir.set(.52, -.50, .69).normalize(); return pos.set(.010, .020, .012).addScaledVector(dir, -H.len); }
     dir.set(-s * .42, -.13, .90).normalize(); return pos.set(s * .050, .020, .052).addScaledVector(dir, -H.len);
   }
   // Лежащие приборы: ставим по расчёту, а после еды плавно доводим до него же.
-  layTools(dt) {
-    const M = this.meal; M.settling = Math.min(1, (M.settling ?? 1) + dt / .3);
+  layTools(dt, M = this.meal) {
+    M.settling = Math.min(1, (M.settling ?? 1) + dt / .3);
     for (const n in M.tools) {
       const o = M.tools[n]; if (o.parent && o.parent !== M.g) continue; const at = this.v[3], dir = this.v[4], q = this.q[5];
       if (n === 'food') { at.set(0, .006, 0); q.identity(); if (M.key === 'apple' && M.left < 1) q.setFromAxisAngle(dir.set(1, 0, 0), .5); }
-      else { this.lying(n, at, dir); this.roll(q, dir, 0); }
+      else { this.lying(n, at, dir, M); this.roll(q, dir, 0); }
       if (!o.parent || M.settling >= 1) { M.g.add(o); o.position.copy(at); o.quaternion.copy(q); } else { const k = 1 - Math.exp(-dt * 14); o.position.lerp(at, k); o.quaternion.slerp(q, k); }
     }
   }
@@ -176,13 +180,13 @@ class Eater {
   }
   put(dt, p, M, L, R) {
     const by = M.F.by; if (this.step1 === 0) { if (R.tool === 'crumb') R.tool = null; if (by === 'fork') this.set(L, 'fork', .6, .02); this.set(R, by === 'fork' ? 'knife' : by === 'spoon' ? 'spoon' : by === 'bite' ? 'food' : null, .6, .02); this.step1 = 1; }
-    else if (this.step1 === 1 && R.f >= 1 && L.f >= 1) { this.release(L); this.release(R); this.set(R, null, .75, .04); if (M.left <= .001 || M.over) { this.set(L, 'dish', .55, .02); this.to('away'); } else { this.set(L, null, .75, .04); this.to('wait'); } }
+    else if (this.step1 === 1 && R.f >= 1 && L.f >= 1) { this.release(L); this.release(R); this.set(R, null, .75, .04); if (M.brought && (M.left <= .001 || M.over)) { this.set(L, null, .75, .04); this.to('done'); } else if (M.left <= .001 || M.over) { this.set(L, 'dish', .55, .02); this.to('away'); } else { this.set(L, null, .75, .04); this.to('wait'); } }
   }
   // Посуда стоит на столике, руки свободны: шкоты, поворот, крен. Когда всё успокоится, продолжит.
   pull(dt, p, M, L, R) {                  // после поворота тарелка осталась у другого борта: придвигает к себе
     if (this.step1 === 0) { this.goal.copy(M.g.position).applyMatrix4(p.gi); this.leanTo = .45; this.set(L, 'dish', 1.1, .04); this.step1 = 1; }
     else if (this.step1 === 1 && L.f >= 1) { this.carry(this.goal.clone(), this.plateAt(new THREE.Vector3()), 1.2); this.path.slide = true; this.step1 = 2; }
-    else if (this.step1 === 2 && !this.path) { M.side = this.side; this.to(M.over || M.left <= .001 ? 'away' : 'take'); return; }
+    else if (this.step1 === 2 && !this.path) { M.side = this.side; if (M.brought && (M.over || M.left <= .001)) { this.set(L, null, .7, .03); this.to('done'); } else this.to(M.over || M.left <= .001 ? 'away' : 'take'); return; }
     if (this.step1 === 2) this.dishStep(dt);
   }
   away(dt, p, M, L, R) {
@@ -197,6 +201,7 @@ class Eater {
     else if (this.step1 === 2 && !this.slide) { this.set(L, null, .7, .04); this.step1 = 3; }
     else if (this.step1 === 3 && !this.busy) this.to('off');
   }
+  done() {}
   // --- у штурвала ---
   pocket(dt, p, M, L, R, calm) {
     if (this.step1 === 0) { if (!calm || this.quiet < .6) return; this.set(R, 'hip', .8, .02); this.step1 = 1; }
@@ -306,34 +311,56 @@ class Eater {
 Eater.bones = {}; for (const k of ['Left', 'Right']) Eater.bones[k] = ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'].flatMap(n => [1, 2, 3].map(j => k + 'Hand' + n + j));
 
 class Dining {
-  constructor(boat) { this.b = boat; this.crew = boat.crew.eat = new Eater(boat, 'crew'); this.me = boat.me.eat = new Eater(boat, 'me'); this.auto = true; this.period = null; this.next = null; this.in = 0; this.last = {}; this.k = Math.sign(boat.crew.k) || 1; }
-  get active() { return this.crew.on || this.me.on; }
+  constructor(boat) { this.b = boat; this.crew = boat.crew.eat = new Eater(boat, 'crew'); this.me = boat.me.eat = new Eater(boat, 'me'); this.auto = true; this.period = null; this.next = null; this.in = 0; this.last = {}; this.k = Math.sign(boat.crew.k) || 1; this.galley = boat.boards && typeof Galley !== 'undefined' ? new Galley(this) : null; this.spare = null; this.say = null; this.since = 0; }
+  get active() { return this.crew.on || this.me.on || !!this.galley?.busy; }
+  // Готовит всегда Сергей, и только когда он не у штурвала и не спит.
+  get cook() { const { crew: c, cast } = this.b; return !!this.galley && !c.off && !!c.man && cast.crew === c; }
   get served() { return !!this.crew.meal && !this.crew.meal.over; }
   choose(kind, who) { if (FARE[kind]) return kind; const all = MEALS[kind] || MEALS.snack, a = all.filter(n => n !== this.last[who]); return this.last[who] = (a.length ? a : all)[Math.random() * (a.length || all.length) | 0]; }
   // Подать сейчас: 'morning', 'day', 'sunset', 'snack' или само блюдо. Возвращает, что подано.
-  serve(kind) { if (this.active) return null; this.kind = kind; this.next = null; const key = this.b.crew.off ? null : this.choose(kind, 'crew'); if (key) this.crew.begin(key); this.meIn = key ? rnd(8, 16) : 0; return key || 'apple'; }
-  finish() { this.crew.finish(); this.me.finish(); this.meIn = null; }
-  reset() { this.crew.reset(); this.me.reset(); this.meIn = null; }
+  serve(kind) {
+    if (this.active) return null; this.kind = kind; this.next = null;
+    if (this.cook) { const key = this.choose(kind, 'crew'); this.meIn = null; this.galley.cook(key, this.choose(kind, 'me'), name => this.say?.(`Сергей: «Александр, у нас ${name}! Присаживайся»`)); return key; }
+    const key = this.b.crew.off ? null : this.choose(kind, 'crew'); if (key) this.crew.begin(key); this.meIn = key ? rnd(8, 16) : 0; return key || 'apple'; }
+  finish() { this.crew.finish(); this.me.finish(); this.meIn = null; if (this.galley) this.galley.hurry = true; }
+  reset() { this.galley?.reset(); if (this.spare) this.crew.drop(this.spare); this.spare = null; this.crew.reset(); this.me.reset(); this.meIn = null; }
   step(dt, period, ready = true) {
     if (!Fare.warm()) return;
     const { crew: c, me: m } = this.b, C = this.crew, M = this.me;
     if (period !== this.period) { this.period = period; if (MEALS[period]) { this.next = period; this.in = rnd(30, 45); } }
-    if (!this.active) { this.in -= dt; if (this.auto && ready && this.in <= 0) { const k = this.next || 'snack'; this.serve(k); this.in = rnd(230, 340); this.told?.(k); } }
+    if (!this.active) { this.in -= dt; if (this.auto && ready && this.in <= 0) { let k = this.next || 'snack'; const later = this.next && !this.cook && !this.b.crew.off && this.galley; if (later) k = 'snack'; this.serve(k); if (later) this.next = later && this.period; this.in = rnd(230, 340); this.told?.(k); } }
     // Борт сменился. Оба пересели друг напротив друга: тарелки остались на местах, каждый доедает ту, что перед ним.
     const side = Math.abs(c.k) >= 1 ? Math.sign(c.k) : 0; if (side && side !== this.k) { this.k = side; if (C.state === 'wait' && M.state === 'wait' && C.meal && M.meal) [C.meal, M.meal] = [M.meal, C.meal]; }
     // Рулевой ест за столиком, если сел, а стоя у штурвала грызёт что-нибудь одной рукой.
     if (this.meIn != null && ready) {
-      this.meIn -= dt; const seated = m.sit && m.dn === 1 && m.sp === 1 && Math.abs(c.k) === 1;
+      this.meIn -= dt; const seated = m.sit && m.dn === 1 && m.sp === 1 && Math.abs(c.k) === 1 && !(C.meal && C.meal.brought);
       if (!M.on && !m.act && !m.serving) { if (seated && (C.meal || c.off)) { if (C.step1 > 0 || C.state !== 'clear') { M.begin(this.choose(this.kind, 'me')); this.meIn = null; } } else if (!m.sit && m.dn === 0 && m.sp === 0 && this.meIn <= 0) { M.snack(Math.random() < .6 ? 'apple' : 'sandwich'); this.meIn = null; } }
+    }
+    const G = this.galley;
+    if (G) {
+      const { cast } = this.b, main = cast.crew === c, idle = !c.wk && !c.want && Math.abs(c.k) === 1 && !c.eat.rest && C.quiet > .5;
+      if (this.spare && m.sit && m.dn === 1 && !M.on) { M.serve(this.spare); this.spare = null; }
+      // Сергей поел: ждёт немного, пока доест рулевой, и уносит посуду.
+      const fed = C.state === 'done' && (M.state === 'off' || M.state === 'done' || M.state === 'wait' && !m.sit);
+      if (M.state === 'done' && !m.sit && C.state === 'done') M.quiet = 1;
+      if (fed && !G.on) { if ((this.since += dt) > 1.5 && idle && main) { this.since = 0; if (this.spare) this.spare.over = true; G.clear(G.drink(period)); } } else this.since = 0;
+      // Вино или чай кончились между трапезами.
+      G.dry = !this.active && main && !c.off && ready && this.auto && G.stock < .06 && !c.forMe;
+      if (G.dry && idle) { G.dry = false; G.fetch(G.drink(period)); }
+      if (C.state === 'eat' && G.want && !G.on) G.want = 1;
+      // Рулевой за штурвалом: пока Сергей ест, перекусит и он.
+      if (C.state === 'take' && C.meal?.brought && !m.sit && this.meIn == null && !this.bitten) { this.bitten = true; this.meIn = rnd(8, 16); } if (C.state === 'off') this.bitten = false;
+      G.step(dt);
     }
     for (const e of [C, M]) this.resume(e);
     // Рулевой ушёл к штурвалу и не вернулся: его тарелку уберёт второй, когда поест сам.
-    if (M.state === 'wait' && M.meal && !m.sit && C.state === 'off' && !c.off && C.quiet > 1 && Math.abs(c.k) === 1) { C.meal = M.meal; C.meal.over = true; M.meal = null; M.to('off'); C.to('pull'); }
+    if (M.state === 'wait' && M.meal && !M.meal.brought && !m.sit && C.state === 'off' && !c.off && C.quiet > 1 && Math.abs(c.k) === 1) { C.meal = M.meal; C.meal.over = true; M.meal = null; M.to('off'); C.to('pull'); }
     C.step(dt); M.step(dt); if (C.meal) C.layTools(dt); if (M.meal) M.layTools(dt);
     this.b.dishes = [C, M].map(e => e.meal && !e.meal.pocket && e.meal.g.visible ? e.meal.g : null);
   }
   resume(e) {
     if (e.state !== 'wait' || !e.meal || e.quiet < .9 || e.busy) return; const same = Math.sign(e.meal.g.position.x) === e.side;
+    if (e.meal.brought && (e.meal.over || e.meal.left <= .001)) return e.to('done'); if (e.meal.brought && same) return e.to('take');
     if (!same) e.to('pull'); else if (e.meal.over) e.to('away'); else e.to(e.role === 'crew' && Math.hypot(e.p.slip.mug.x, e.p.slip.mug.z) < .02 ? 'clear2' : 'take');
   }
 }
