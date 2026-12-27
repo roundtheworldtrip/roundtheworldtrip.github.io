@@ -8,7 +8,7 @@
 <meta property="og:description" content="Парусная яхта в браузере: штурвал, шкоты, вино с Сергеем, Санторини и Бонифачо.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e2a47'/%3E%3Cpath d='M17 5v17h9C25 15 22 9 17 5zM15 9c-1 5-4 9-8 13h8zM6 24h20c-1 2-3 3-5 3H11c-2 0-4-1-5-3z' fill='%23fff'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="stylesheet" href="style.css?v=486a565486">
+<link rel="stylesheet" href="style.css?v=db5e87f8e2">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -96,7 +96,14 @@
     </details>
   </div>
 </div>
+<div id="wait" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100"><div class="ship">
+  <svg viewBox="0 0 120 128" aria-hidden="true"><g class="line"><path d="M62 8v84M62 10c22 20 32 46 33 74H62M55 20C38 38 28 60 25 84h30"/><path d="M8 94h104c-4 14-13 24-27 26H37C22 119 12 109 8 94z"/></g></svg>
+  <svg class="paint" viewBox="0 0 120 128" aria-hidden="true"><path fill="#fffaf0" d="M62 10c22 20 32 46 33 74H62z"/><path fill="#ff5a43" d="M55 20C38 38 28 60 25 84h30z"/><path fill="#c98a4b" d="M8 92h104l-2 7H10z"/><path fill="#2f7fb8" d="M10 99h100c-5 12-13 20-25 21H37C24 119 15 111 10 99z"/><path stroke="#c98a4b" stroke-width="4" stroke-linecap="round" d="M62 8v84"/></svg>
+</div></div>
 <div id="err" hidden></div>
+<script>self.FILES={"js/load.js":["v=e6de2c901c",7620,4],"lib/three.js":["v=4f4f5acd85",723474,182],"js/world.js":["v=6ff4d06e21",9650,5],"js/physics.js":["v=15c163f7d7",12387,5],"js/strait.js":["v=98fa1468bf",9388,5],"js/sky.js":["v=39df4a45b2",4781,3],"js/water.js":["v=bfbb9b72ca",21004,9],"js/spray.js":["v=83e5770f0b",9160,5],"js/talk.js":["v=e38c486b2a",13244,6],"js/acts.js":["v=f22929085b",4727,3],"js/face.js":["v=b26c66d1b7",4147,2],"js/unpack.js":["v=d613d1736a",4138,2],"js/man.js":["v=83f2f233a3",20342,8],"js/deck.js":["v=57d210d9ac",24167,9],"js/crew.js":["v=d74bc05ef8",93172,32],"js/fare.js":["v=09d8bd2fea",9153,4],"js/meal.js":["v=873846313d",40923,14],"js/galley.js":["v=cc959a6935",47037,16],"js/tug.js":["v=9e29d5ff45",7971,4],"js/skipper.js":["v=f025483d92",33664,13],"js/mate.js":["v=bdf478a7b0",2847,2],"js/swap.js":["v=a5bb315054",5119,3],"js/boat.js":["v=61fbaceea4",37933,13],"js/santorini.js":["v=b25d0e912c",15838,6],"js/land.js":["v=7f422548f8",13687,6],"js/promenade.js":["v=b1a8a6ca8a",6968,3],"js/port.js":["v=8fdeba5738",46657,17],"js/bonifacio.js":["v=9534bc4f00",40200,15],"js/lines.js":["v=d2c0b32777",17320,7],"js/lessons.js":["v=53c899ab94",14740,6],"js/watch.js":["v=8ec20acb64",6992,3],"js/lookout.js":["v=8125100473",4160,2],"js/quality.js":["v=4747c64849",2565,2],"js/foley.js":["v=71c27df1b9",143249,100],"js/sound.js":["v=5c04665df4",10911,5],"js/saloon.js":["v=3f024834cb",18978,8],"js/onboard.js":["v=a98807e31f",17770,7],"js/sailor-model.js":["v=5248b2eaad",2306866,1325],"js/player-model.js":["v=ea188412f4",2792737,1620],"js/moves.js":["v=42aaea649a",114136,78],"js/food.js":["v=3387412dd2",1778715,994],"js/voices.js":["v=fb38acec80",2687586,1903],"js/game.js":["v=920603fb65",58543,20]};</script>
+<script src="js/load.js?v=e6de2c901c"></script>
+<script>Load.plan([['scene', 400], ...Load.first(['js/sailor-model.js', 'js/player-model.js'])]);</script>
 <script src="lib/three.js?v=4f4f5acd85"></script>
 <script src="js/world.js?v=6ff4d06e21"></script>
 <script src="js/physics.js?v=15c163f7d7"></script>
@@ -104,7 +111,7 @@
 <script src="js/sky.js?v=39df4a45b2"></script>
 <script src="js/water.js?v=bfbb9b72ca"></script>
 <script src="js/spray.js?v=83e5770f0b"></script>
-<script src="js/talk.js?v=e38c486b2a"></script><script src="js/acts.js?v=f22929085b"></script><script src="js/face.js?v=b26c66d1b7"></script><script src="js/man.js?v=da1883e74a"></script>
+<script src="js/talk.js?v=e38c486b2a"></script><script src="js/acts.js?v=f22929085b"></script><script src="js/face.js?v=b26c66d1b7"></script><script src="js/unpack.js?v=d613d1736a"></script><script src="js/man.js?v=83f2f233a3"></script>
 <script src="js/deck.js?v=57d210d9ac"></script><script src="js/crew.js?v=d74bc05ef8"></script>
 <script src="js/fare.js?v=09d8bd2fea"></script><script src="js/meal.js?v=873846313d"></script><script src="js/galley.js?v=cc959a6935"></script>
 <script src="js/tug.js?v=9e29d5ff45"></script><script src="js/skipper.js?v=f025483d92"></script>
@@ -125,11 +132,12 @@
 <script src="js/sound.js?v=5c04665df4"></script>
 <script src="js/saloon.js?v=3f024834cb"></script>
 <script src="js/onboard.js?v=a98807e31f"></script>
-<script src="js/game.js?v=865907c9ae"></script>
-<script src="js/sailor-model.js?v=eea76c7625" async onload="if (typeof game === 'object') game.boat.cast.crew.wear('SAILOR')"></script>
-<script src="js/player-model.js?v=0ee5a28394" async onload="if (typeof game === 'object') game.boat.cast.me.wear('PLAYER')"></script>
-<script src="js/food.js?v=3387412dd2" async></script>
-<script src="js/voices.js?v=fb38acec80" async></script>
-<script src="js/moves.js?v=42aaea649a" async></script>
+<script type="late" src="js/sailor-model.js?v=5248b2eaad" data-who="crew" data-id="SAILOR"></script>
+<script type="late" src="js/player-model.js?v=ea188412f4" data-who="me" data-id="PLAYER"></script>
+<script type="late" src="js/moves.js?v=42aaea649a"></script>
+<script type="late" src="js/food.js?v=3387412dd2"></script>
+<script type="late" src="js/voices.js?v=fb38acec80"></script>
+<script>for (const e of document.querySelectorAll('script[data-who]')) Load.file(e.getAttribute('src').split('?')[0]).catch(() => {});</script>
+<script src="js/game.js?v=920603fb65"></script>
 </body>
 </html>

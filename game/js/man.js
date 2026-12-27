@@ -27,14 +27,32 @@ class Man {
     textures.forEach(t => t.dispose());
     this.mesh[0].skeleton.dispose();
   }
+  static texture(srgb) {
+    const t = new THREE.Texture(); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  // Заранее раскрывает картинки и отдаёт их видеокарте по одной, чтобы не остановить кадр.
+  // createImageBitmap работает в стороне от кадров. Обычная <img> раскрывалась бы ещё раз, уже при отправке.
+  static async prepare(D, upload) {
+    if (!D || D.tex) return;
+    const list = D.parts.flatMap(p => p.map ? [[p.map, true], [p.normal], [p.rough]] : []); D.tex = new Map();
+    await Promise.all(list.map(async ([u, srgb]) => {
+      let im;
+      try { im = await createImageBitmap(await (await fetch(u)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }
+      catch (e) { im = new Image(); im.src = u; await im.decode().catch(() => 0); }
+      const t = Man.texture(srgb); t.image = im; t.needsUpdate = true; D.tex.set(u, t);
+    }));
+    for (const t of D.tex.values()) { upload(t); t.image.close?.(); await new Promise(f => setTimeout(f, 0)); }   // раскрытая картинка занимает 16 МБ, видеокарте она уже отдана
+  }
   constructor(D) {
     const raw = Man.bytes, deq = Man.unpack;
     const root = this.root = new THREE.Group(), B = this.B = {}, bones = D.bones.map(([n, p, t, q]) => { const b = new THREE.Bone(); b.name = n; b.position.fromArray(t); b.quaternion.fromArray(q); B[n] = b; return b; });
     D.bones.forEach(([, p], i) => (p < 0 ? root : bones[p]).add(bones[i]));
     const iv = new Float32Array(raw(D.inv).buffer), sk = new THREE.Skeleton(bones, bones.map((_, i) => new THREE.Matrix4().fromArray(iv, i * 16)));
-    const tex = (u, srgb) => { const t = new THREE.Texture(), im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; }; im.src = u; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const tex = (u, srgb) => { let t = D.tex?.get(u); if (!t) { const im = new Image(); t = Man.texture(srgb); im.onload = () => { t.image = im; t.needsUpdate = true; }; im.src = u; } return t; };
     this.mesh = D.parts.map(p => {
-      const g = new THREE.BufferGeometry(), at = (n, a, w, z) => g.setAttribute(n, new THREE.BufferAttribute(a, w, z)); at('position', deq(p.pos), 3); at('normal', new Int8Array(raw(p.nor).buffer), 3, true); at('uv', deq(p.uv), 2); at('skinIndex', raw(p.joint), 4); at('skinWeight', new Float32Array(raw(p.weight)), 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(raw(p.idx).buffer), 1)); this.skull(D, g); const face = this.shapes(g, p.face, raw);
+      const q = D.z ? Unpack.part(p) : { pos: deq(p.pos), uv: deq(p.uv), nor: new Int8Array(raw(p.nor).buffer), joint: raw(p.joint), weight: new Float32Array(raw(p.weight)), idx: new Uint32Array(raw(p.idx).buffer) };
+      const g = new THREE.BufferGeometry(), at = (n, a, w, z) => g.setAttribute(n, new THREE.BufferAttribute(a, w, z)); at('position', q.pos, 3); at('normal', q.nor, 3, true); at('uv', q.uv, 2); at('skinIndex', q.joint, 4); at('skinWeight', q.weight, 4); g.setIndex(new THREE.BufferAttribute(q.idx, 1)); this.skull(D, g);
+      const face = this.shapes(g, p.face, s => D.z ? Unpack.face(s) : { ix: new Uint32Array(raw(s.i).buffer), p: Float32Array.from(new Int16Array(raw(s.p).buffer), x => x / 32767), n: new Int8Array(raw(s.n).buffer) });
       const m = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial(p.map ? { map: tex(p.map, true), normalMap: tex(p.normal), roughnessMap: tex(p.rough), metalness: 0 } : { color: new THREE.Color(...p.color), roughness: p.r, metalness: 0, side: THREE.DoubleSide })); m.userData.face = face; m.name = p.name; if (!p.map) this.inside(p.name, g, m.material, face); m.normalizeSkinWeights(); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m); m.bind(sk, new THREE.Matrix4()); return m;
     });
     this.rest(D);
@@ -129,9 +147,9 @@ class Man {
     this.gaze.z += (focus-this.gaze.z)*k;
   }
 
-  shapes(g, F, raw) {                     // формы лица: в файле только сдвинутые точки
+  shapes(g, F, open) {                     // формы лица: в файле только сдвинутые точки
     const names = Object.keys(F || {}), n = g.attributes.position.count; if (!names.length) return null; const P = [], N = [];
-    for (const f of names) { const s = F[f], ix = new Uint32Array(raw(s.i).buffer), p = new Int16Array(raw(s.p).buffer), q = new Int8Array(raw(s.n).buffer), a = new Float32Array(n * 3), b = new Float32Array(n * 3); ix.forEach((v, i) => { for (let c = 0; c < 3; c++) { a[v * 3 + c] = p[i * 3 + c] / 32767 * s.k; b[v * 3 + c] = q[i * 3 + c] / 63; } }); P.push(new THREE.BufferAttribute(a, 3)); N.push(new THREE.BufferAttribute(b, 3)); }
+    for (const f of names) { const s = F[f], { ix, p, n: q } = open(s), a = new Float32Array(n * 3), b = new Float32Array(n * 3); ix.forEach((v, i) => { for (let c = 0; c < 3; c++) { a[v * 3 + c] = p[i * 3 + c] * s.k; b[v * 3 + c] = q[i * 3 + c] / 63; } }); P.push(new THREE.BufferAttribute(a, 3)); N.push(new THREE.BufferAttribute(b, 3)); }
     g.morphAttributes.position = P; g.morphAttributes.normal = N; g.morphTargetsRelative = true; return names;
   }
   // В скане губы наполовину держались за шею, а зубы целиком за голову. При

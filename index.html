@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#08202f">
 <link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<script>self.FILES={"js/chat.js":["5cb7bbc19a",7817,4],"js/day.js":["6da90c0751",14919,7],"js/diary.js":["fbd6ae6845",2962,2],"js/main.js":["b323c02f65",29520,12],"js/nature.js":["617c099812",15432,6],"js/places.js":["187e36d48b",23406,9],"js/shore.js":["d100213caf",45701,16],"js/tiles.js":["a8b012f65a",5206,3],"js/trip.js":["a077fb2b2b",31245,12],"js/voyage.js":["16b4cfb624",17824,7],"js/game/acts.js":["f22929085b",4727,3],"js/game/boat.js":["61fbaceea4",37933,13],"js/game/crew.js":["d74bc05ef8",93172,32],"js/game/deck.js":["57d210d9ac",24167,9],"js/game/face.js":["b26c66d1b7",4147,2],"js/game/fare.js":["09d8bd2fea",9153,4],"js/game/foley.js":["71c27df1b9",143249,100],"js/game/food.js":["3387412dd2",1778715,994],"js/game/galley.js":["cc959a6935",47037,16],"js/game/game.js":["93c6a1cb60",58061,20],"js/game/lines.js":["d2c0b32777",17320,7],"js/game/load.js":["e6de2c901c",7620,4],"js/game/lookout.js":["8125100473",4160,2],"js/game/man.js":["83f2f233a3",20342,8],"js/game/mate.js":["bdf478a7b0",2847,2],"js/game/meal.js":["873846313d",40923,14],"js/game/moves.js":["42aaea649a",114136,78],"js/game/onboard.js":["145bda7d7d",17774,7],"js/game/physics.js":["15c163f7d7",12387,5],"js/game/player-cold.js":["92a94d18fb",3306258,1900],"js/game/player-model.js":["ea188412f4",2792737,1620],"js/game/player-rain.js":["fc2bc12547",2399196,1429],"js/game/quality.js":["4747c64849",2565,2],"js/game/sailor-cold.js":["a2bcf45cd6",3345619,1934],"js/game/sailor-model.js":["5248b2eaad",2306866,1325],"js/game/sailor-rain.js":["2f70058a0a",2354910,1357],"js/game/saloon.js":["ac95b6abc6",18953,7],"js/game/skipper.js":["f025483d92",33664,13],"js/game/sky.js":["39df4a45b2",4781,3],"js/game/sound.js":["5c04665df4",10911,5],"js/game/spray.js":["83e5770f0b",9160,5],"js/game/swap.js":["a5bb315054",5119,3],"js/game/talk.js":["e38c486b2a",13244,6],"js/game/three.js":["4f4f5acd85",723474,182],"js/game/tug.js":["9e29d5ff45",7971,4],"js/game/unpack.js":["d613d1736a",4138,2],"js/game/voices.js":["fb38acec80",2687586,1903],"js/game/watch.js":["8ec20acb64",6992,3],"js/game/water.js":["bfbb9b72ca",21004,9],"js/game/world.js":["ed9769bf1b",9677,5]};</script>
 <script>
 // Журнал, прогноз и дневник ведёт главный адрес; копия по старому адресу (/parusnik/) читает их оттуда, поэтому яхта там в том же месте.
 const HOME = location.pathname.startsWith('/parusnik') ? 'https://roundtheworldtrip.github.io/' : '';
@@ -19,7 +20,7 @@ if (location.hash !== '#bort') {
 let voyageData = Promise.allSettled([fetch('data/route.json').then(r => r.json()), news('data/log.json'), news('data/weather.json')]);
 </script>
 <link rel="stylesheet" href="lib/maplibre-gl.css">
-<link rel="stylesheet" href="css/site.css?my5v8y27">
+<link rel="stylesheet" href="css/site.css?cdb12187c1">
 </head>
 <body>
 <div id="map"></div>
@@ -27,7 +28,10 @@ let voyageData = Promise.allSettled([fetch('data/route.json').then(r => r.json()
 <canvas id="scene"></canvas>
 <div id="veil"></div>
 <div hidden><i id="chart"></i><i id="sofa"></i><i id="say"></i></div>
-<div id="wait" role="status" aria-label="Загрузка"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M31 8v34M31 8c12 8 16 20 17 32H31M27 16c-7 7-10 15-11 24h11"/><path d="M8 47h48l-7 9H15z"/></svg></div>
+<div id="wait" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100"><div class="ship">
+  <svg viewBox="0 0 120 128" aria-hidden="true"><g class="line"><path d="M62 8v84M62 10c22 20 32 46 33 74H62M55 20C38 38 28 60 25 84h30"/><path d="M8 94h104c-4 14-13 24-27 26H37C22 119 12 109 8 94z"/></g></svg>
+  <svg class="paint" viewBox="0 0 120 128" aria-hidden="true"><path fill="#fffaf0" d="M62 10c22 20 32 46 33 74H62z"/><path fill="#ff5a43" d="M55 20C38 38 28 60 25 84h30z"/><path fill="#c98a4b" d="M8 92h104l-2 7H10z"/><path fill="#2f7fb8" d="M10 99h100c-5 12-13 20-25 21H37C24 119 15 111 10 99z"/><path stroke="#c98a4b" stroke-width="4" stroke-linecap="round" d="M62 8v84"/></svg>
+</div></div>
 
 <header>
   <div id="next" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></svg><b id="port"></b><span id="when"></span></div>
@@ -62,9 +66,10 @@ let voyageData = Promise.allSettled([fetch('data/route.json').then(r => r.json()
 </footer>
 <section id="book" role="dialog" aria-label="Дневник Сергея" hidden><button id="shut" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="pages"></div></section>
 <div id="fail" hidden role="alert"><p>Не получилось открыть вид. Проверьте интернет и попробуйте ещё раз.</p><button id="again">Ещё раз</button></div>
-<script src="js/voyage.js?my5v8y27"></script>
-<script src="js/tiles.js?my5v8y27"></script>
-<script src="js/main.js?my5v8y27"></script>
-<script src="js/diary.js?my5v8y27"></script>
+<script src="js/game/load.js?e6de2c901c"></script>
+<script src="js/voyage.js?16b4cfb624"></script>
+<script src="js/tiles.js?a8b012f65a"></script>
+<script src="js/main.js?b323c02f65"></script>
+<script src="js/diary.js?fbd6ae6845"></script>
 </body>
 </html>

@@ -28,7 +28,7 @@ class Game {
     this.onboard = new Onboard(this);
     this.setSky('morning'); this.setWind(2); this.input(); this.mapBase = this.drawBase(); this.size(); addEventListener('resize', () => this.size());
     this.showLesson(); this.eye = new THREE.Vector3(); this.cq = new THREE.Quaternion();
-    r.setAnimationLoop(n => this.frame(n));
+    this.open();
   }
   // Чьими глазами смотрим: 'helm' у штурвала, 'sheets' на шкотах. Люди меняются местами, а вид остаётся за человеком.
   get eyes() { const me = this.swap.at === 'me'; return this.view === 'fp' ? me ? 'helm' : 'sheets' : this.view === 'crew' ? me ? 'sheets' : 'helm' : null; }
@@ -88,6 +88,19 @@ class Game {
     $('intro').textContent = corsica ? 'В порт под парусами. Напрямую или вдоль белых скал.' : 'Берите штурвал. Сергей настроит паруса.';
     $('go').textContent = corsica ? 'Войти в бухту' : 'Выйти в море';
     $('learn').textContent = corsica ? 'Вдоль скал' : 'Обучение';
+  }
+  // Сначала лодка и вода, потом люди, потом еда и голоса. Простые фигуры из расчёта не показываем: пока едут модели, палуба пустая.
+  async open() {
+    const cast = this.boat.cast, late = [...document.querySelectorAll('script[type="late"]')], people = late.filter(e => e.dataset.who), rest = late.filter(e => !e.dataset.who), src = e => e.getAttribute('src').split('?')[0];
+    for (const p of [cast.crew, cast.me]) for (const o of p.g.children) if (o !== p.cig && o !== p.man?.root) o.visible = false;
+    const come = (who, id) => Load.person(this, () => cast[who], id).catch(console.warn);
+    const crew = Promise.all(people.map(e => Load.file(src(e)).then(async () => { while (this.swap.busy) await new Promise(f => setTimeout(f, 300)); return come(e.dataset.who, e.dataset.id); }).catch(console.warn)));
+    crew.then(async () => { for (const e of rest) await Load.file(src(e)).catch(console.warn); });
+    if (!people.length) for (const [who, id] of [['crew', 'SAILOR'], ['me', 'PLAYER']]) if (self[id]) come(who, id);   // сборка одним файлом
+    this.boat.g.updateMatrixWorld(true); await Load.warm(this, this.scene, 'scene').catch(console.warn);
+    await Load.near(crew, people.map(src));
+    let first = true; this.r.setAnimationLoop(n => { this.frame(n); if (first) { first = false; document.body.classList.add('afloat'); Load.small(); } });
+    await crew; Load.end();
   }
   menuStart() {
     const p = corsica ? BON.preview : { x: 0, z: 0, psi: 66 * RAD };

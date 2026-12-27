@@ -1,6 +1,5 @@
 // Карта, приборы и переход на борт.
 'use strict';
-const version = new URL(document.currentScript.src).search;
 // Погода задаёт один и тот же комплект при загрузке и при смене одежды в пути.
 const WARDROBE = { SAILOR: 'js/game/sailor-model.js', PLAYER: 'js/game/player-model.js', SAILOR_COLD: 'js/game/sailor-cold.js', PLAYER_COLD: 'js/game/player-cold.js', SAILOR_RAIN: 'js/game/sailor-rain.js', PLAYER_RAIN: 'js/game/player-rain.js' };
 function outfitFor(wx, wasCold = false, wet = 0) {
@@ -115,44 +114,52 @@ function outfitFor(wx, wasCold = false, wet = 0) {
   // ---------- борт ----------
   // Сохраняем удачные загрузки при повторе. Скрипты с глобальными классами
   // нельзя выполнять дважды, а наследникам нужны уже загруженные родители.
-  const loaded = new Map(), mapLib = 'lib/maplibre-gl.js';
+  const loaded = new Map(), mapLib = 'lib/maplibre-gl.js', shore = 700, scene = 400; // доли постройки берега и подготовки картинки, в тех же килобайтах
   function put(file, priority = 'auto') {
     if (loaded.has(file)) return loaded.get(file);
     const task = new Promise((ok, no) => {
-      const s = document.createElement('script'); s.src = file === mapLib ? file : file + version; s.fetchPriority = priority;
+      const s = document.createElement('script'); s.src = Load.url(file); s.fetchPriority = priority;
       s.onload = () => ok(); s.onerror = () => { loaded.delete(file); s.remove(); no(new Error(file)); };
       document.head.append(s);
     });
     loaded.set(file, task); return task;
   }
+  const ENGINE = Object.keys(self.FILES || {}).filter(f => !/-(model|cold|rain)\.js$|\/(food|voices|moves)\.js$/.test(f));
+  const boardPlan = () => [...ENGINE.map(f => [f, Load.weight(f)]), ['shore', shore], ['scene', scene], ['crew', 2000], ['me', 2000]];
+  const dressed = () => { const c = outfitFor(live().go.wx); return [WARDROBE[c.crew], WARDROBE[c.me]]; };
+  // Пока гость смотрит на карту, тихо подвозим всё нужное для борта. На мобильной сети и при экономии трафика только скрипты.
+  function ahead() {
+    const n = navigator.connection; if (n?.saveData || trip || boarding) return;
+    loadBoard().then(async () => { if (n?.type !== 'cellular') for (const f of dressed()) { if (boarding) return; await Load.file(f); } }).catch(() => {});
+  }
   function loadBoard() {
     const game = n => put('js/game/' + n + '.js');
     const world = game('world'), crew = game('crew'), sky = game('sky'), base = game('game');
-    const others = ['three', 'physics', 'water', 'spray', 'talk', 'acts', 'face', 'man', 'deck', 'fare', 'meal', 'galley', 'tug', 'boat', 'lines', 'swap', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon'];
+    const others = ['three', 'physics', 'water', 'spray', 'talk', 'acts', 'face', 'unpack', 'man', 'deck', 'fare', 'meal', 'galley', 'tug', 'boat', 'lines', 'swap', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon'];
     return Promise.all([...others.map(game), put('js/places.js'), put('js/day.js'), put('js/nature.js'), put('js/chat.js'),
       world.then(() => put('js/shore.js')), crew.then(() => Promise.all([game('skipper'), game('mate')])), Promise.all([sky, base]).then(() => put('js/trip.js'))]);
   }
-  let boarding = false, seen = null;
+  let boarding = false, seen = null, direct = location.hash === '#bort';
   async function board() {
     if (boarding) return; boarding = true; document.body.classList.add('boarding'); $('fail').hidden = true; $('again').onclick = board;
     let ac = trip?.ac || null; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { }
     try {
       if (!trip) {
-        const ready = loadBoard(), clothes = outfitFor(live().go.wx);
-        // Модели загружаются вместе с движком, выполняются только после создания лодки.
-        for (const id of [clothes.crew, clothes.me]) {
-          const link = document.createElement('link'); link.rel = 'preload'; link.as = 'script'; link.href = WARDROBE[id] + version;
-          document.head.append(link);
-        }
+        const people = dressed(); if (!direct) Load.begin(boardPlan()); direct = false; Load.tie(people[0], 'crew'); Load.tie(people[1], 'me');
+        const t0 = performance.now(), ready = loadBoard();
+        // Модели идут за движком и плитками берега: лодка и вода нужны первыми. Дольше двух секунд не ждём, а на быстрой сети не ждём совсем.
+        ready.then(() => performance.now() - t0 > 700 && Promise.race([Load.until('shore', .7), new Promise(r => setTimeout(r, 2000))])).then(() => { for (const f of people) Load.file(f).catch(() => {}); }).catch(() => {});
         TILES.prepare().catch(() => {}); // адреса плиток пригодятся при постройке берега
         await ready;
         trip = Trip.make($('scene'), voy); trip.onview = seen; Object.defineProperty(trip, 'offset', { get: () => offset });
         if (ac) { trip.ac = ac; trip.deckSound = new DeckSound(ac, trip); }
-      }
+      } else Load.begin([['shore', shore]]);
       document.body.classList.add('aboard'); trip.onlag = () => trip.resume(minute().then(tick));
       const entering = trip.enter();
-      for (const n of ['moves', 'food', 'voices']) put('js/game/' + n + '.js', n === 'moves' ? 'auto' : 'low').catch(console.warn);
       await entering;
+      // Еда и голоса понадобятся позже, их везём после людей.
+      trip.aboard.then(async () => { Load.end(); for (const n of ['moves', 'food', 'voices']) await Load.file('js/game/' + n + '.js').catch(console.warn); });
+      Load.small();
       if (document.body.classList.contains('aboard')) { history.replaceState(null, '', '#bort'); panel(); }
     } catch (e) {
       console.error(e); document.body.classList.remove('aboard'); $('fail').hidden = false;
@@ -237,7 +244,7 @@ function outfitFor(wx, wasCold = false, wet = 0) {
     const e = document.createElement('button'); e.id = 'boat'; e.setAttribute('aria-label', 'Подняться на борт'); e.innerHTML = '<i></i><svg viewBox="0 0 40 64" aria-hidden="true"><path class="hull" d="M20 2C32 18 34 38 30 60H10C6 38 8 18 20 2z"/><path class="deck" d="M20 9c8 13 10 28 7.500 46h-15C10 37 12 22 20 9z"/><path class="cab" d="M15 27h10l1 13H14z"/><path class="sail" d="M20 21C31 30 32 42 27 53L20 24z"/><circle cx="16.500" cy="47" r="2.600" class="a"/><circle cx="22" cy="51" r="2.600" class="b"/></svg>'; e.onclick = board;
     boatEl = new maplibregl.Marker({ element: e, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(p).addTo(map);
     portsOnMap();
-    streaks(); map.once('idle', gather);
+    streaks(); map.once('idle', gather); map.once('idle', () => setTimeout(ahead, 1500));
     $('bBoat').onclick = () => { const q = live(); map.flyTo({ center: route.place(q.s, q.y).slice(0, 2), zoom: Math.max(11.2, map.getZoom()) }); };
     $('bWorld').onclick = () => {
       if (innerWidth < innerHeight) {
@@ -252,10 +259,10 @@ function outfitFor(wx, wasCold = false, wet = 0) {
 
   // ---------- запуск ----------
   async function start() {
-    const direct = location.hash === '#bort';
+    Load.begin([['route', 390], ...(direct ? boardPlan() : [[mapLib, 280]])]);
     // Для #bort запускаем скрипты сразу. board() дождётся их и повторит только неудачные запросы.
     if (direct) loadBoard().catch(() => {});
-    const [data] = await Promise.all([voyageData, direct ? null : put(mapLib)]);
+    const [data] = await Promise.all([voyageData.then(d => { Load.set('route', 1); return d; }), direct ? null : put(mapLib)]);
     voyageData = null;
     const [path, log, weather] = data;
     if (path.status === 'rejected') throw path.reason;

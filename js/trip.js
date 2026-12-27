@@ -128,18 +128,16 @@ class Trip extends Game {
       if (who.outfit === want) { who.loading = null; continue; } // прогноз вернулся к прежнему
       if (who.loading === want) continue;
       who.loading = want;
-      const url = WARDROBE[want], pending = loadScript(url);
+      const url = WARDROBE[want], pending = Load.file(url);
       this.dressed[name] = pending.then(async () => {
         while (this.boat.cast[name].loading === want && (this.swap.busy || this.dining.active)) await new Promise(r => setTimeout(r, 500));
-        if (scripts[url] !== pending) return;
+        if (Load.files.get(url) !== pending) return;
         const person = this.boat.cast[name];
-        delete scripts[url];
+        Load.files.delete(url);
         if (person.loading !== want) { self[want] = null; return; }
         person.loading = null;
         if (!self[want]) return;
-        if (person.man) { person.g.remove(person.man.root); person.man.dispose(); person.man = null; }
-        person.wear(want); person.outfit = want; this.water.mats = null;
-        if (person === this.me) this.me.hid = null;
+        const p = await Load.person(this, () => this.boat.cast[name], want); if (p) p.outfit = want;
       }).catch(e => {
         const person = this.boat.cast[name];
         if (person.loading === want) person.loading = null;
@@ -182,24 +180,18 @@ class Trip extends Game {
     return true;
   }
   async enter() {                          // сел на борт: строим берег вокруг нынешнего места
-    // Простые фигуры из игры на сайте не показываем: пока едут настоящие модели, держим заставку. Не доехали за минуту, палуба пока пустая.
+    // Простые фигуры из игры на сайте не показываем: пока едут настоящие модели, палуба пустая.
     for (const p of [this.boat.crew, this.me]) if (!p.man) for (const o of p.g.children) if (o !== p.cig) o.visible = false;
     if (!this.mapBase) this.chart();
-    const c = this.track3(), started = performance.now();
+    const c = this.track3();
     if (!this.reuseShore(c)) {
-      this.dress(c.go.wx);
       await Promise.race([document.fonts.load('700 40px Golos', 'ТверьAa'), new Promise(r => setTimeout(r, 4000))]).catch(() => 0);
       await this.rebuild(c, true);
     }
-    // В паузе смена вахты и обед стоят. Если люди уже на борту,
-    // даём им закончить движение после входа и только тогда переодеться.
-    const missing = ['crew', 'me'].filter(name => !this.boat.cast[name].man);
-    if (missing.length) {
-      let timer;
-      const limit = new Promise(r => { timer = setTimeout(r, Math.max(0, 6e4 - (performance.now() - started))); });
-      await Promise.race([Promise.all(missing.map(name => this.dressed[name])), limit]);
-      clearTimeout(timer);
-    }
+    // Берег и вода готовы. Людей не ждём: они появятся на палубе, как только приедут.
+    this.boat.g.updateMatrixWorld(true); if (!this.warmed) { this.warmed = true; await Load.warm(this, this.scene, 'scene').catch(console.warn); } Load.set('scene', 1);
+    this.aboard = Promise.all(['crew', 'me'].map(name => this.boat.cast[name].man ? null : this.dressed[name]));
+    await Load.near(this.aboard, ['crew', 'me'].map(name => WARDROBE[this.boat.cast[name].loading]).filter(Boolean));
     if (!document.body.classList.contains('aboard')) return;
     this.paused = false; this.size(); this.last = 0; this.r.setAnimationLoop(n => this.frame(n));
   }
@@ -295,6 +287,3 @@ class Trip extends Game {
     if (!document.hidden) { const q = this.quality.sample(this.q, raw); if (q !== this.q) { this.q = q; this.fit = true; } }
   }
 }
-// Модели людей и голоса грузятся отдельно, чтобы вид открылся быстрее.
-const scripts = {};
-function loadScript(u) { return scripts[u] || (scripts[u] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + version; s.onload = ok; s.onerror = () => { delete scripts[u]; no(new Error(u)); }; document.head.append(s); })); }

@@ -116,7 +116,8 @@ class Shore {
     this.near = new Sheet(F, SH.near, HN); this.mid = new Sheet(F, SH.mid, 1024); this.far = new Sheet(F, SH.far, 512);
     const zf = 8, rn = new Relief(F, 12), rf = new Relief(F, 8), T = [], P = [];
     const get = (sheet, z, want, keep) => tilesFor(F, sheet.size, z).map(([x, y]) => TILES.vector(z, x, y, want).then(t => { sheet.draw(t, z, x, y); keep?.push([t, z, x, y]); }));
-    await Promise.all([...get(this.near, 14, NEARL, T), ...get(this.mid, 12, MIDL, P), ...get(this.far, zf, FARL), rn.load(SH.mid), rf.load(SH.far)]);
+    const all = [...get(this.near, 14, NEARL, T), ...get(this.mid, 12, MIDL, P), ...get(this.far, zf, FARL), rn.load(SH.mid), rf.load(SH.far)]; let come = 0;
+    await Promise.all(all.map(p => p.then(() => Load.set('shore', ++come / all.length * .7))));
     await pause();
     const pts = this.line;                 // путь яхты всегда по воде, даже если карта сузила русло
     if (!open) { this.near.channel(pts, 46); this.mid.channel(pts, 46); }
@@ -145,7 +146,7 @@ class Shore {
     this.houses(T, K); await pause();
     if (tver) { tverCentre(this, K, lamps); graniteQuay(this, K, T, lamps); await pause(); }
     if (K.P.length) { const o = K.mesh(); this.lit = o.userData.lit; this.group.add(o); }
-    this.roads(T, lamps);
+    this.roads(T, lamps); Load.set('shore', 1);
     return this;
   }
   ground(sh, st, hole, half, canopy) {
