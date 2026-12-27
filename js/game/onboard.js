@@ -28,12 +28,12 @@ class Onboard {
   face(first) {
     const g = this.g, c = g.boat.crew, own = g.boat.cast?.me === c;
     c.bare = first && own;
-    if (c.man) { c.mask(first ? own ? 1 : 2 : 0); if (own) c.man.cut.value.set(...FADE[1]); }
+    if (c.man) { c.mask(first ? own ? 1 : 2 : 0); if (own) { const t = c.tug.k; c.man.cut.value.set(lerp(FADE[1][0], .50, t), lerp(FADE[1][1], .78, t)); } }
     else c.head.visible = !first;
   }
   mode(view, from) {
     const g = this.g, b = g.boat;
-    this.transition = null;
+    this.transition = null; if (this.sunk) this.under(false);
     b.me.g.visible = true;
     if (view === 'crew' || view === 'fp' || view === 'cabin') {
       this.reset();
@@ -133,6 +133,11 @@ class Onboard {
       if (p.z > 1 && p.z < 4.2 && Math.abs(p.x) < 1.35 && ray.intersectObject(g.boat.boards)[0]) this.hatch();
     }
   }
+  // Тот, чьими глазами смотрим, сам спустился вниз: показываем настоящую кают-компанию вместо проёма.
+  under(v) {
+    const b = this.g.boat; if (v !== !!this.sunk) { this.sunk = v; if (v && !this.room) this.room = new Saloon(this.g); if (this.room) this.room.root.visible = v; b.shell.visible = !v; }
+    if (v) { this.room.update(this.g); Galley.hatch(b, 0); }
+  }
   crew(dt) {
     const g = this.g, c = g.boat.crew, m = c.man, C = g.cam, own = g.boat.cast?.me === c;
     this.face(true);
@@ -145,6 +150,7 @@ class Onboard {
       v.set(0, 0, 1);
     }
     v.applyQuaternion(c.g.quaternion).normalize();
+    this.under(!!g.boat.galley?.on && g.boat.galley.down > .45 && eye.y < (this.sunk ? 1.47 : 1.39));
     // Не повторяем каждый кивок и движение зрачков. На манёвре переводим
     // взгляд к рабочей руке, на подаче — к чаше бокала.
     let yaw = Math.atan2(-v.x, -v.z), pitch = clamp(Math.asin(v.y) - (own ? .07 : .23), own ? -.36 : -.75, .12);
@@ -156,6 +162,11 @@ class Onboard {
       v.sub(eye);
       yaw += wrapPi(Math.atan2(-v.x, -v.z) - yaw) * t;
       pitch = lerp(pitch, Math.atan2(v.y, Math.hypot(v.x, v.z)) + .07, t);
+    } else if (g.boat.galley?.on) {      // спускается за вином или готовит: смотрим, куда идём и что берём
+      const G = g.boat.galley, t = .9 * G.see; v.copy(G.focus).sub(eye); yaw += wrapPi(Math.atan2(-v.x, -v.z) - yaw) * t; pitch = lerp(pitch, Math.atan2(v.y, Math.hypot(v.x, v.z)) + .10, t);
+    } else if (c.tug?.k) {                // подбирает шкот с места: смотрим на свои руки и верёвку
+      const T = c.tug, t = (own ? .85 : .6) * T.k; v.copy(T.far).lerp(T.edge, .5).sub(eye);
+      yaw += wrapPi(Math.atan2(-v.x, -v.z) - yaw) * t; pitch = lerp(pitch, Math.atan2(v.y, Math.hypot(v.x, v.z)) + .06, t);
     } else if (c.clock % 50 >= 40) {
       const f = c.clock % 10, t = smooth(1.05, 2.67, f) * (1 - smooth(5.55, 7.1, f)) * c.fr;
       if (c.forMe) v.copy(MINE);
@@ -184,7 +195,8 @@ class Onboard {
     // чтобы ближняя граница кадра не разрезала кисть.
     if (back) { v.set(Math.sin(yaw), 0, Math.cos(yaw)); eye.addScaledVector(v, .115 * back); eye.y += .012 * back; }
     if (lean) { const f = c.g.rotation.y; eye.x += Math.sin(f) * lean; eye.z += Math.cos(f) * lean; }
-    C.position.copy(eye).applyMatrix4(g.boat.g.matrixWorld);
+    if (own && c.tug.k) { v.set(-Math.sin(yaw), -.25, -Math.cos(yaw)); eye.addScaledVector(v, .13 * c.tug.k); }      // тянет сидя: в кадре только кисть и предплечье
+    C.position.copy(eye).applyMatrix4(g.boat.g.matrixWorld); this.at = eye.y;
     C.near = .036;
     C.fov = g.snap ? this.zoom : lerp(C.fov, this.zoom, 1 - Math.exp(-dt * 12));
     g.snap = false;

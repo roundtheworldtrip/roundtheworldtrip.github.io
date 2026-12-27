@@ -2,13 +2,16 @@
 // Людей и яхту ведёт игра, здесь только распорядок: кто у штурвала, когда садятся есть, что пьют, кто спит и как он лежит.
 'use strict';
 const TABLE = [[7.08, 7.75, 'morning'], [13.08, 13.75, 'day'], [19.08, 19.75, 'sunset']];      // когда садятся за стол: с какого часа, по какой, что подают
+const PARITY = Math.floor(Date.UTC(2026, 11, 27) / 864e5) % 2;      // с 27 декабря через день ходит Александр
 class Day {
   constructor(T) {
     const D = this, G = T.dining.galley; this.T = T; this.key = null; this.wait = rnd(150, 300); this.steam();
     G.drink = () => D.hot ? 'tea' : 'wine';                          // термос или вино, решает час, а не время суток игры
-    T.dining.say = () => { D.called = true; T.chat.sign('meal', 'crew'); };      // без подписей: зовёт к столу значком
+    T.dining.say = () => { if (G.on) { D.called = true; T.chat.sign('meal', 'crew'); } };      // без подписей: зовёт к столу значком
   }
-  get hot() { const h = this.hour(); return h < 19 || h >= 23; }
+  // За вечерней бутылкой ходят по очереди: сегодня Сергей в семь, завтра Александр в шесть, каждый в час, когда он на шкотах.
+  get mine() { return Math.floor((Date.now() / 36e5 + (this.T.offset ?? 0) / 3600) / 24) % 2 === PARITY; }
+  get hot() { const h = this.hour(); return h < (this.mine ? 18 : 19) || h >= 23; }
   hour() { return Day.fake ?? ((Date.now() / 36e5 + (this.T.offset ?? Math.round((this.T.pos?.[0] || 0) / 15) * 3600) / 3600) % 24 + 24) % 24; }
   // Днём меняются у штурвала каждый час, ночью вахту стоит тот, кто не спит.
   plan(h) { const s = h >= 23 || h < 3 ? 'me' : h < 7 ? 'crew' : null; return { helm: s ? (s === 'me' ? 'crew' : 'me') : Math.floor(h - 7) % 2 ? 'crew' : 'me', sleep: s }; }
@@ -29,8 +32,8 @@ class Day {
     if (d.active) { this.fetching = 0; if (m.eat.on && !m.eat.meal?.pocket || G.taken?.mine || d.spare) this.called = true; return !!this.called && !T.swap.busy; }
     this.called = false; if (T.swap.busy || T.helm !== T.swap.at || this.turning || !c.man || !m.man || (T.wx?.ws ?? 0) > 13) { this.fetching = 0; return false; }
     const idle = !c.wk && !c.want && Math.abs(c.k) === 1 && !c.eat.rest;
-    // Пора менять термос на вино: рулевой присаживается, чтобы Сергей забрал обе кружки.
-    if (d.cook && G.kind.crew !== G.drink()) { this.fetching = (this.fetching || 0) + dt; if (idle && (m.sit && m.dn === 1 && m.sp === 1 && !m.act || this.fetching > 40)) G.fetch(G.drink()); return true; }
+    // Пора менять термос на вино или бутылка кончилась. Идёт тот, кто на шкотах; рулевой присаживается, чтобы отдать кружку.
+    if (!c.off && (G.kind.crew !== G.drink() || G.stock < .06)) { this.fetching = (this.fetching || 0) + dt; G.stock = 0; if (idle && (m.sit && m.dn === 1 && m.sp === 1 && !m.act || this.fetching > 40)) d.fetch(d.cook ? 'crew' : 'me', G.drink()); return true; }
     const w = TABLE.find(q => h >= q[0] && h < q[1]); this.wait -= dt;
     if (w && d.cook && this.ate !== w[2]) { this.soon = (this.soon ?? 15) - dt; if (this.soon < 0 && idle) { this.ate = w[2]; this.soon = null; this.wait = rnd(1500, 2400); d.serve(w[2]); } }
     else if (this.wait < 0 && (this.asleep || idle)) { this.wait = rnd(1500, 2400); d.serve('snack'); }

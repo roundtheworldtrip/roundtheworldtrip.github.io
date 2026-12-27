@@ -185,7 +185,7 @@ class Trip extends Game {
   camera(dt) {
     this.day.after(dt); super.camera(dt); const C = this.cam; if (this.view === 'cabin') { if (this.day.asleep) this.boat.crew.g.visible = true; return; }
     // Ближняя граница кадра: чем она дальше, тем точнее глубина вдали. При 9 см дома за километр мерцали.
-    const hand = this.eyes === 'sheets' ? this.boat.crew.act || this.boat.crew.near > .02 : this.eyes === 'helm' ? this.me.act || this.me.near > .02 : false; C.near = this.view === 'orb' ? 1.2 : hand ? C.near : Math.max(C.near, .14); C.updateProjectionMatrix();
+    const hand = this.eyes === 'sheets' ? this.boat.crew.act || this.boat.crew.near > .02 || this.boat.crew.tug.on || this.dining.galley.on : this.eyes === 'helm' ? this.me.act || this.me.near > .02 || this.me.tug.on : false; C.near = this.view === 'orb' ? 1.2 : hand ? C.near : Math.max(C.near, .14); C.updateProjectionMatrix();
     if (this.eyes === 'helm' && this.me.teeth) this.me.cig.visible = false;      // сигарета в зубах: себе под нос не смотрим
     if (this.view !== 'orb') return;
     const g = bed(C.position.x, C.position.z) + 1.6; if (g > C.position.y) { C.position.y = g; C.lookAt(this.sim.x, this.sim.y + 2.7, this.sim.z); C.updateMatrixWorld(true); }
@@ -204,4 +204,4 @@ class Trip extends Game {
 // Модели людей и голоса грузятся отдельно, чтобы вид открылся быстрее.
 const WARDROBE = { SAILOR: 'js/game/sailor-model.js', PLAYER: 'js/game/player-model.js', SAILOR_COLD: 'js/game/sailor-cold.js', PLAYER_COLD: 'js/game/player-cold.js', SAILOR_RAIN: 'js/game/sailor-rain.js', PLAYER_RAIN: 'js/game/player-rain.js' };
 const scripts = {};
-function loadScript(u) { return scripts[u] || (scripts[u] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5kfwmd'; s.onload = ok; s.onerror = () => { delete scripts[u]; no(new Error(u)); }; document.head.append(s); })); }
+function loadScript(u) { return scripts[u] || (scripts[u] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5ktymo'; s.onload = ok; s.onerror = () => { delete scripts[u]; no(new Error(u)); }; document.head.append(s); })); }

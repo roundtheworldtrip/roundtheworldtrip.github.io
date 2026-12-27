@@ -1,7 +1,8 @@
 // Камбуз. Сергей уносит со столика бутылку и бокалы, спускается в кают-компанию, готовит у плиты, поднимает тарелки,
 // после еды относит посуду в мойку и возвращается с вином, а утром и ночью с термосом чая.
-// Всё в осях лодки. Ходит только тот, кто на шкотах, и только если это Сергей (boat.cast.crew).
+// Всё в осях лодки. Ходит тот, кто на шкотах. Готовит только Сергей (boat.cast.crew), за вином или чаем ходит любой.
 'use strict';
+const SHELF = [.42, .66, .80];              // куда смотрят, когда ставят и берут посуду на тумбе
 const TOP = .574;                          // верх тумб в кают-компании
 const STOVE = { x: -.555, z: .62 }, BOARD = { x: -.54, z: .62 }, SINK = { x: .674, z: .57 };
 const WAY = [[1.185, 1.105], [1.10, 1.135], [.95, 1.165], [.79, 1.09], [.69, .93], [.59, .78], [.50, .665]];      // путь таза по трапу: z, y
@@ -133,25 +134,26 @@ class Galley {
   *climb(t = 3.7) { yield* this.clearWay(); this.look(null); this.nodTo = .10; this.leanTo = .10; yield* this.steps('down', 0, t); this.leanTo = 0; }
   look(p) { if (p) { this.focus.set(...p); this.seeTo = 1; } else this.seeTo = 0; }
 
-  *rise() { this.want = 1; yield; this.hands.forEach(h => this.set(h, { type: 'free' }, 1.2)); yield* this.turnTo('sit', 0, 1.55); }
+  *rise() { this.want = 1; yield; while (this.b.crew.wk > 0 || this.b.crew.tug.on) yield; this.hands.forEach(h => this.set(h, { type: 'free' }, 1.2)); yield* this.turnTo('sit', 0, 1.55); }
   // Со столика: бутылка в левую руку, бокалы в правую. С кем сидит за столом, тот отдаёт и свой.
   *gather(all) {
     const { crew: c, me: m } = this.b, [L, R] = this.hands; yield* this.rise();
-    const st = c.seat.matrix, V = THREE.Vector3, ty = TBL.y - c.seat.position.y; c.slip.mug.set(0, 0, 0); c.slip.bot.set(0, 0, 0); c.level = Math.max(c.level, 0);
-    const bot = new V(.116, ty, .385).applyMatrix4(st), mug = new V(-.085, ty, .375).applyMatrix4(st); this.leanTo = .52; this.nodTo = .28; this.look([0, TBL.y, TBL.z]);
+    const st = c.seat.matrix, V = THREE.Vector3, ty = TBL.y - c.seat.position.y;
+    const at = o => o.position.clone().setY(ty).applyMatrix4(st), bot = at(c.bot), mug = at(c.mug);      // после смены мест посуда может стоять чуть в стороне
+    this.leanTo = .52; this.nodTo = .28; this.look([0, TBL.y, TBL.z]);
     this.home = { bot, mug, mine: null }; this.reach(L, 'fist', bot, .95, .05, .150);
     if (all && m.sit && m.dn === 1 && m.sp === 1 && m.has && !m.act) { const p = new V(DESK.x, DESK.y, DESK.z).copy(m.mug.position); this.leanTo = .72; this.reach(R, 'fist', p, 1.05, .05, MUG.hold); yield* this.wait(1.05); this.home.mine = p; this.grab(R, m.mug, 'glass'); m.has = false; m.mug.visible = false; this.lift(R, .5); yield* this.wait(.35); this.leanTo = .52; }
     else yield* this.wait(.95);
-    this.grab(L, c.bot, 'bottle'); c.bot.visible = false; this.lift(L, .9);
-    if (all) { this.reach(R, 'fist', this.home.mine ? mug.clone().sub(this.v[0].set(.033, 0, .068)) : mug, .8, .04, MUG.hold); yield* this.wait(.8); this.grab(R, c.mug, 'glass'); c.mug.visible = false; }
+    this.grab(L, c.bot, 'bottle'); c.bot.visible = false; c.slip.bot.set(0, 0, 0); this.lift(L, .9);
+    if (all) { this.reach(R, 'fist', this.home.mine ? mug.clone().sub(this.v[0].set(.033, 0, .068)) : mug, .8, .04, MUG.hold); yield* this.wait(.8); this.grab(R, c.mug, 'glass'); c.mug.visible = false; c.slip.mug.set(0, 0, 0); }
     this.b.cleared = true; this.taken = { mine: !!this.home.mine, all }; this.leanTo = .05; this.hold(L); if (all) this.hold(R); else this.free(R); yield* this.wait(.75);
   }
   // Внизу лицом к корме: бутылка на правой тумбе, бокалы на левой.
   *stow() {
-    const [L, R] = this.hands; this.leanTo = .16; this.nodTo = .35; this.put(L, [.50, TOP, .80], .95); if (R.items.length) this.put(R, [-.48, TOP, .74], .95); yield* this.wait(1.0); this.drop(L, this.shelf); this.drop(R, this.shelf); this.free(L); this.free(R); this.leanTo = 0; yield* this.wait(.25);
+    const [L, R] = this.hands; this.leanTo = .16; this.nodTo = .35; this.look(SHELF); this.put(L, [.50, TOP, .80], .95); if (R.items.length) this.put(R, [-.48, TOP, .74], .95); yield* this.wait(1.0); this.drop(L, this.shelf); this.drop(R, this.shelf); this.free(L); this.free(R); this.leanTo = 0; yield* this.wait(.25); this.look(null);
   }
   *pick(kind) {                           // забрать с тумб бутылку или термос и бокалы
-    const [L, R] = this.hands, S = this.shelf.children, bot = S.filter(o => o.name === 'bottle'), cups = S.filter(o => o.name === 'glass'); this.leanTo = .16; this.nodTo = .35;
+    const [L, R] = this.hands, S = this.shelf.children, bot = S.filter(o => o.name === 'bottle'), cups = S.filter(o => o.name === 'glass'); this.leanTo = .16; this.nodTo = .35; this.look(SHELF);
     this.reach(L, 'fist', new THREE.Vector3(.50, TOP, .80), .85, .05, .150); if (cups.length) this.reach(R, 'fist', new THREE.Vector3(-.48, TOP, .74), .85, .05, MUG.hold); yield* this.wait(.88);
     for (const o of bot) this.grab(L, o, 'bottle', true); for (const o of cups) this.grab(R, o, 'glass', true); this.hold(L); if (cups.length) this.hold(R); this.leanTo = 0; yield* this.wait(.7);
   }
@@ -165,7 +167,7 @@ class Galley {
     const { crew: c, me: m } = this.b, [L, R] = this.hands, H = this.home, mine = R.items.find(i => i.src === m.mug), own = R.items.find(i => i.src === c.mug); this.leanTo = .52; this.nodTo = .28; this.look([0, TBL.y, TBL.z]);
     const st = c.seat.matrix, ty = TBL.y - c.seat.position.y; H.bot.set(.116, ty, .385).applyMatrix4(st); H.mug.set(-.085, ty, .375).applyMatrix4(st);
     this.put(L, H.bot.toArray(), 1.1); if (own) this.put(R, mine ? H.mug.clone().sub(this.v[0].set(.033, 0, .068)).toArray() : H.mug.toArray(), 1.1); yield* this.wait(1.15);
-    c.slip.bot.set(0, 0, 0); c.slip.mug.set(0, 0, 0); this.drop(L, null); c.bot.visible = true; this.free(L); if (own) { this.drop(R, null, own); c.mug.visible = true; }
+    c.slip.bot.set(0, 0, 0); if (own) c.slip.mug.set(0, 0, 0); this.drop(L, null); c.bot.visible = true; this.free(L); if (own) { this.drop(R, null, own); c.mug.visible = true; }
     if (mine && m.sit && m.sp === 1 && !m.has) { this.leanTo = .72; this.put(R, [DESK.x, DESK.y, DESK.z], .9); yield* this.wait(.95); m.desk = null; Object.assign(MINE, DESK); m.has = true; m.act = null; }
     this.drop(R, null); this.free(R); this.taken = null; this.b.cleared = false; this.leanTo = 0; this.look(null); this.nodTo = 0; yield* this.wait(.45);
   }
@@ -221,7 +223,7 @@ class Galley {
     this.swapDrink(kind); if (list.length) yield* this.turnTo('turn', 0, .95);
     yield* this.pick(); yield* this.climb(); yield* this.serveDrinks(); yield* this.back();
   }
-  *supply(kind) { yield* this.gather(true); yield* this.descend(); yield* this.stow(); this.stock = 0; this.swapDrink(kind); yield* this.wait(.5); yield* this.pick(); yield* this.climb(); yield* this.serveDrinks(); yield* this.back(); }
+  *supply(kind) { yield* this.gather(kind !== this.kind.crew); yield* this.descend(); yield* this.stow(); this.stock = 0; this.swapDrink(kind); yield* this.wait(.5); yield* this.pick(); yield* this.climb(); yield* this.serveDrinks(); yield* this.back(); }
 
   // --- у плиты ---
   fill(key, hot) {                        // еда в сковороде, в кастрюле или на доске
