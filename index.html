@@ -7,8 +7,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08202f">
 <link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<script>
+// Журнал, прогноз и дневник ведёт главный адрес; копия по старому адресу (/parusnik/) читает их оттуда, поэтому яхта там в том же месте.
+const HOME = location.pathname.startsWith('/parusnik') ? 'https://roundtheworldtrip.github.io/' : '';
+const news = async u => { for (const h of new Set([HOME, ''])) try { const r = await fetch(h + u, { cache: 'no-cache' }); if (r.ok) return await r.json(); } catch { /* дальше своя копия */ } throw new Error('Нет файла ' + u); };
+// Пока браузер читает скрипты, вместе запрашиваем маршрут и обе сводки.
+if (location.hash !== '#bort') {
+  const link = document.createElement('link'); link.rel = 'preload'; link.as = 'script'; link.href = 'lib/maplibre-gl.js'; document.head.append(link);
+}
+let voyageData = Promise.allSettled([fetch('data/route.json').then(r => r.json()), news('data/log.json'), news('data/weather.json')]);
+</script>
 <link rel="stylesheet" href="lib/maplibre-gl.css">
-<link rel="stylesheet" href="css/site.css?my5msobo">
+<link rel="stylesheet" href="css/site.css?my5rn5pa">
 </head>
 <body>
 <div id="map"></div>
@@ -30,12 +41,12 @@
 </nav>
 <nav class="tools onboard" aria-label="Вид с яхты">
   <button id="bMap" aria-label="Карта"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
-  <button id="vOut" class="on" aria-label="Вид со стороны"><svg viewBox="0 0 24 24"><path d="M12 3v12M12 4c4 3 6 6 6.500 10H12M9.500 7C7 9.500 6 12 5.500 14h4M4 18h16l-2.500 3h-11z"/></svg></button>
-  <button id="vMe" aria-label="Глазами рулевого"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.500"/><path d="M12 1v8.500M12 14.500V23M1 12h8.500M14.500 12H23"/></svg></button>
-  <button id="vMate" aria-label="Глазами Сергея"><svg viewBox="0 0 24 24"><path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
-  <button id="vCabin" aria-label="Каюта"><svg viewBox="0 0 24 24"><path d="M3 18V7M3 15h18M21 18v-4a3 3 0 0 0-3-3H10v4"/><circle cx="6.500" cy="11.500" r="1.800"/></svg></button>
+  <button id="vOut" aria-pressed="true" class="on" aria-label="Вид со стороны"><svg viewBox="0 0 24 24"><path d="M12 3v12M12 4c4 3 6 6 6.500 10H12M9.500 7C7 9.500 6 12 5.500 14h4M4 18h16l-2.500 3h-11z"/></svg></button>
+  <button id="vMe" aria-pressed="false" aria-label="Глазами рулевого"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.500"/><path d="M12 1v8.500M12 14.500V23M1 12h8.500M14.500 12H23"/></svg></button>
+  <button id="vMate" aria-pressed="false" aria-label="Глазами Сергея"><svg viewBox="0 0 24 24"><path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button id="vCabin" aria-pressed="false" aria-label="Каюта"><svg viewBox="0 0 24 24"><path d="M3 18V7M3 15h18M21 18v-4a3 3 0 0 0-3-3H10v4"/><circle cx="6.500" cy="11.500" r="1.800"/></svg></button>
   <button class="bBook" aria-label="Дневник"><svg viewBox="0 0 24 24"><path d="M6 3h12a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 18 21H6zM6 3v18M3.500 7H8M3.500 12H8M3.500 17H8M11.500 8h5M11.500 12h5"/></svg></button>
-  <button id="bSound" class="on" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg></button>
+  <button id="bSound" aria-pressed="true" class="on" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg></button>
 </nav>
 
 <footer>
@@ -51,15 +62,9 @@
 </footer>
 <section id="book" role="dialog" aria-label="Дневник Сергея" hidden><button id="shut" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="pages"></div></section>
 <div id="fail" hidden role="alert"><p>Не получилось открыть вид. Проверьте интернет и попробуйте ещё раз.</p><button id="again">Ещё раз</button></div>
-<script>
-// Журнал, прогноз и дневник ведёт главный адрес; копия по старому адресу (/parusnik/) читает их оттуда, поэтому яхта там в том же месте.
-const HOME = location.pathname.startsWith('/parusnik') ? 'https://roundtheworldtrip.github.io/' : '';
-const news = async u => { for (const h of new Set([HOME, ''])) try { const r = await fetch(h + u, { cache: 'no-cache' }); if (r.ok) return await r.json(); } catch { /* дальше своя копия */ } throw new Error('Нет файла ' + u); };
-</script>
-<script src="lib/maplibre-gl.js"></script>
-<script src="js/voyage.js?my5msobo"></script>
-<script src="js/tiles.js?my5msobo"></script>
-<script src="js/main.js?my5msobo"></script>
-<script src="js/diary.js?my5msobo"></script>
+<script src="js/voyage.js?my5rn5pa"></script>
+<script src="js/tiles.js?my5rn5pa"></script>
+<script src="js/main.js?my5rn5pa"></script>
+<script src="js/diary.js?my5rn5pa"></script>
 </body>
 </html>

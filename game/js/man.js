@@ -1,14 +1,40 @@
 // Модели людей из sailor-model.js (матрос) и player-model.js (рулевой): сетка со скелетом. Движения считают Crew и Skipper, здесь они переносятся на кости.
 'use strict';
 class Man {
+  // Упакованные модели занимают несколько МБ. Декодируем прямо в буфер,
+  // без промежуточного массива из миллионов отдельных символов.
+  static bytes(data) {
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(data);
+    const s = atob(data), a = new Uint8Array(s.length);
+    for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i);
+    return a;
+  }
+  static unpack(q) {
+    const src = new Uint16Array(Man.bytes(q.d).buffer), a = new Float32Array(src.length);
+    const span = q.hi - q.lo;
+    for (let i = 0; i < a.length; i++) a[i] = q.lo + src[i] / 65535 * span;
+    return a;
+  }
+  dispose() {
+    // Одежда меняется на ходу. Рукава и кисти используют те же
+    // текстуры и скелет, что и фигура целиком.
+    const textures = new Set();
+    for (const m of [...this.mesh, ...this.fp]) {
+      for (const t of [m.material.map, m.material.normalMap, m.material.roughnessMap]) if (t) textures.add(t);
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    textures.forEach(t => t.dispose());
+    this.mesh[0].skeleton.dispose();
+  }
   constructor(D) {
-    const raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), u16 = s => new Uint16Array(raw(s).buffer), deq = q => Float32Array.from(u16(q.d), x => q.lo + x / 65535 * (q.hi - q.lo));
+    const raw = Man.bytes, deq = Man.unpack;
     const root = this.root = new THREE.Group(), B = this.B = {}, bones = D.bones.map(([n, p, t, q]) => { const b = new THREE.Bone(); b.name = n; b.position.fromArray(t); b.quaternion.fromArray(q); B[n] = b; return b; });
     D.bones.forEach(([, p], i) => (p < 0 ? root : bones[p]).add(bones[i]));
     const iv = new Float32Array(raw(D.inv).buffer), sk = new THREE.Skeleton(bones, bones.map((_, i) => new THREE.Matrix4().fromArray(iv, i * 16)));
     const tex = (u, srgb) => { const t = new THREE.Texture(), im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; }; im.src = u; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     this.mesh = D.parts.map(p => {
-      const g = new THREE.BufferGeometry(), at = (n, a, w, z) => g.setAttribute(n, new THREE.BufferAttribute(a, w, z)); at('position', deq(p.pos), 3); at('normal', new Int8Array(raw(p.nor).buffer), 3, true); at('uv', deq(p.uv), 2); at('skinIndex', raw(p.joint), 4); at('skinWeight', Float32Array.from(raw(p.weight), x => x / 255), 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(raw(p.idx).buffer), 1)); this.skull(D, g); const face = this.shapes(g, p.face, raw);
+      const g = new THREE.BufferGeometry(), at = (n, a, w, z) => g.setAttribute(n, new THREE.BufferAttribute(a, w, z)); at('position', deq(p.pos), 3); at('normal', new Int8Array(raw(p.nor).buffer), 3, true); at('uv', deq(p.uv), 2); at('skinIndex', raw(p.joint), 4); at('skinWeight', new Float32Array(raw(p.weight)), 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(raw(p.idx).buffer), 1)); this.skull(D, g); const face = this.shapes(g, p.face, raw);
       const m = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial(p.map ? { map: tex(p.map, true), normalMap: tex(p.normal), roughnessMap: tex(p.rough), metalness: 0 } : { color: new THREE.Color(...p.color), roughness: p.r, metalness: 0, side: THREE.DoubleSide })); m.userData.face = face; m.name = p.name; if (!p.map) this.inside(p.name, g, m.material, face); m.normalizeSkinWeights(); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m); m.bind(sk, new THREE.Matrix4()); return m;
     });
     this.rest(D);

@@ -42,9 +42,9 @@ class Tug {
   }
   // Точки на верёвке: перегиб у края рубки, ближняя рука, дальняя рука.
   place(l) {
-    const s = l.side, A = smooth(0, 1, this.a); this.edge.set(s * .275, l.y0 + .030, .970); this.end.set(s * .262, 1.0, this.role === 'crew' ? 1.42 : 1.55);
+    const s = l.side, A = smooth(0, 1, this.a); this.edge.set(s * .275, l.y0 + .104, 1.031); this.end.set(s * .262, 1.0, this.role === 'crew' ? 1.49 : 1.58);
     const L = this.end.distanceTo(this.edge), at = (o, t) => o.copy(this.edge).lerp(this.end, t);
-    at(this.near, 1 - (GAP + HAUL * (1 - this.u)) / L); this.near.lerp(this.v[0].set(s * .272, 1.06, .985), 1 - A); at(this.far, 1); this.far.lerp(this.v[0].set(s * .278, .80, 1.05), 1 - A);
+    at(this.near, 1 - (GAP + HAUL * (1 - this.u)) / L); this.near.lerp(this.v[0].set(s * .272, 1.125, 1.104), 1 - A); at(this.far, 1); this.far.lerp(this.v[0].set(s * .278, .80, 1.05), 1 - A);
   }
   rope(idle, V) {                         // шесть точек свободного конца для Line.path
     const s = this.line.side, z = this.end.z, A = smooth(0, 1, this.a), P = [[s * .275, this.line.y0 + .040, .90], this.edge, this.near, this.far, [s * .285, .80, lerp(z, 1.1, .35)], [s * .31, .655, 1.12]];

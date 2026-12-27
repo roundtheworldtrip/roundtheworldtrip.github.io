@@ -7,8 +7,8 @@
 <meta property="og:title" content="Парусник">
 <meta property="og:description" content="Парусная яхта в браузере: штурвал, шкоты, вино с Сергеем, Санторини и Бонифачо.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e2a47'/%3E%3Cpath d='M17 5v17h9C25 15 22 9 17 5zM15 9c-1 5-4 9-8 13h8zM6 24h20c-1 2-3 3-5 3H11c-2 0-4-1-5-3z' fill='%23fff'/%3E%3C/svg%3E">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css?v=118383eb90">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="style.css?v=486a565486">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -36,7 +36,7 @@
     <button id="bJib" data-s="0" aria-label="Стаксель убран"><svg viewBox="0 0 24 24"><path d="M17 3v18"/><path class="fill" d="M15 4.5C13 10 9.5 15 4 19.5c4 .6 8 .3 11-1z"/></svg><span data-key="G">Стаксель убран</span></button>
     <button id="bReef" data-s="0" aria-label="Рифы: нет"><svg viewBox="0 0 24 24"><path d="M6 21V3c6 3.5 10 9 12 15H6"/><path class="r1" d="M8.5 14.5h6"/><path class="r2" d="M8.5 11h4"/></svg><span data-key="R">Рифы: нет</span></button>
     <button id="bSnd" data-s="1" aria-label="Звук включён"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="yes" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="no" d="M16 9.5l5 5M21 9.5l-5 5"/></svg><span data-key="N">Звук включён</span></button>
-    <button id="bHelp" aria-label="Клавиши"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.1M10 10h.1M14 10h.1M18 10h.1M8 14.2h8"/></svg><span data-key="H">Клавиши</span></button>
+    <button id="bHelp" aria-label="Пауза и управление"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.1M10 10h.1M14 10h.1M18 10h.1M8 14.2h8"/></svg><svg class="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><span data-key="H">Клавиши</span></button>
     </span></span>
   </nav>
   </div>
@@ -74,7 +74,14 @@
     <div id="basics"><span><kbd>A</kbd><kbd>D</kbd> рулить</span><span><kbd>Y</kbd> спросить Сергея</span></div>
     <details id="controls">
       <summary>Управление</summary>
-      <ul>
+      <ul id="touchControls">
+        <li>Ведите пальцем по небу, чтобы осмотреться. Разведите два пальца, чтобы приблизить вид.</li>
+        <li>Сдвигайте ползунок «Руль», чтобы повернуть. Кнопка компаса удерживает курс.</li>
+        <li>Удерживайте кнопки парусов для работы со шкотами. Кнопка с парусником в ряду Сергея вернёт их ему.</li>
+        <li>Рамка скрывает приборы. Коснитесь экрана, чтобы вернуть их.</li>
+        <li>В меню «Ещё» можно сменить ветер и время дня, выключить звук или поставить игру на паузу.</li>
+      </ul>
+      <ul id="keyControls">
         <li><kbd>A</kbd><kbd>D</kbd> штурвал</li><li><kbd>W</kbd><kbd>S</kbd> выбрать или отпустить грот</li>
         <li><kbd>Q</kbd><kbd>E</kbd> шкот стакселя</li><li><kbd>K</kbd> поручить шкоты Сергею</li>
         <li><kbd>Z</kbd> поменяться местами с Сергеем</li><li><kbd>G</kbd> стаксель <kbd>R</kbd> рифы</li><li><kbd>L</kbd> держать курс</li>
@@ -97,27 +104,27 @@
 <script src="js/sky.js?v=39df4a45b2"></script>
 <script src="js/water.js?v=bfbb9b72ca"></script>
 <script src="js/spray.js?v=83e5770f0b"></script>
-<script src="js/talk.js?v=55374ef51e"></script><script src="js/acts.js?v=f22929085b"></script><script src="js/face.js?v=b26c66d1b7"></script><script src="js/man.js?v=9cf2e085c9"></script>
-<script src="js/deck.js?v=f7946b420e"></script><script src="js/crew.js?v=998689e55c"></script>
-<script src="js/fare.js?v=cd531093a2"></script><script src="js/meal.js?v=fa1168f15b"></script><script src="js/galley.js?v=6497c0ae46"></script>
-<script src="js/tug.js?v=c327e22ec2"></script><script src="js/skipper.js?v=93735ae649"></script>
-<script src="js/swap.js?v=5cfa5556d2"></script>
+<script src="js/talk.js?v=55374ef51e"></script><script src="js/acts.js?v=f22929085b"></script><script src="js/face.js?v=b26c66d1b7"></script><script src="js/man.js?v=da1883e74a"></script>
+<script src="js/deck.js?v=57d210d9ac"></script><script src="js/crew.js?v=9aafa0b905"></script>
+<script src="js/fare.js?v=09d8bd2fea"></script><script src="js/meal.js?v=44353f96e2"></script><script src="js/galley.js?v=cc959a6935"></script>
+<script src="js/tug.js?v=5536f3b743"></script><script src="js/skipper.js?v=a467ce9072"></script>
+<script src="js/swap.js?v=d0df4c1e65"></script>
 <script src="js/boat.js?v=61fbaceea4"></script>
 <script src="js/santorini.js?v=b25d0e912c"></script>
 <script src="js/land.js?v=7f422548f8"></script>
 <script src="js/promenade.js?v=b1a8a6ca8a"></script>
 <script src="js/port.js?v=8fdeba5738"></script>
 <script src="js/bonifacio.js?v=9534bc4f00"></script>
-<script src="js/lines.js?v=323c12f09d"></script>
+<script src="js/lines.js?v=ffe7cb679f"></script>
 <script src="js/lessons.js?v=53c899ab94"></script>
 <script src="js/watch.js?v=8ec20acb64"></script>
 <script src="js/lookout.js?v=8125100473"></script>
-<script src="js/quality.js?v=c7991f7f8d"></script>
+<script src="js/quality.js?v=4747c64849"></script>
 <script src="js/foley.js?v=71c27df1b9"></script>
 <script src="js/sound.js?v=5c04665df4"></script>
-<script src="js/saloon.js?v=53a689aabe"></script>
-<script src="js/onboard.js?v=329ea5a402"></script>
-<script src="js/game.js?v=7a67dcc2d2"></script>
+<script src="js/saloon.js?v=3f024834cb"></script>
+<script src="js/onboard.js?v=5b2dfdcef2"></script>
+<script src="js/game.js?v=b22822fdb1"></script>
 <script src="js/sailor-model.js?v=eea76c7625" async onload="if (typeof game === 'object') game.boat.cast.crew.wear('SAILOR')"></script>
 <script src="js/player-model.js?v=0ee5a28394" async onload="if (typeof game === 'object') game.boat.cast.me.wear('PLAYER')"></script>
 <script src="js/food.js?v=3387412dd2" async></script>

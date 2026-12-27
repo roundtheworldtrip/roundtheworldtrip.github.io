@@ -1,6 +1,6 @@
 // Сборка: рендер, камера, управление, приборы, звук, цикл игры.
 'use strict';
-const LOOK = -.22, FOV = 76, BACK = .20, NEAR = { f: .06, d: .02 }, DOWN = -.85, SIP = { f: [.04, -.005, -.075], y: [-.02, -.035, 0] };   // взгляд рулевого: чуть вниз, широкий, камера почти в глазах; SIP: где камера, когда затягивается, подносит бокал и пьёт, чтобы бокал и сигарета были у самого лица
+const LOOK = -.22, FOV = 76, BACK = .20, NEAR = { f: .06, d: .02 }, DOWN = -.85, SIP = { f: [.084, .040, -.010], y: [-.02, -.020, 0] };   // взгляд рулевого: чуть вниз, широкий, камера почти в глазах; SIP: где камера, когда затягивается, подносит бокал и пьёт, чтобы бокал и сигарета были у самого лица
 const $ = i => document.getElementById(i), ru = (v, d) => v.toFixed(d).replace('.', ',');
 const touch = () => matchMedia('(pointer:coarse)').matches;       // на телефоне клавиш нет, подсказки говорят о кнопках
 class Game {
@@ -10,15 +10,20 @@ class Game {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(62, 1, .09, 14000); Man.eye = this.cam.position; this.cam.layers.enable(1);
     this.sky = new Sky(r, this.scene); this.sim = new BoatSim(); this.sim.reset(0, 0, 66 * RAD);
     this.sim.sheet = .92; this.sim.jib = .92; this.sim.boom = this.sim.jibA = 1.1;
-    this.sun = new THREE.DirectionalLight(0xffffff, 4); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun = new THREE.DirectionalLight(0xffffff, 4); this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(RenderScale.mobile() ? 1024 : 2048);
     const s = this.sun.shadow.camera; s.left = s.bottom = -7; s.right = s.top = 7; s.near = 1; s.far = 60; this.sun.shadow.normalBias = .02; this.sun.shadow.bias = -.0004; this.scene.add(this.sun, this.sun.target);
     this.scene.fog = new THREE.FogExp2(0xffffff, .00042);
     this.boat = new BoatModel(this.scene); this.islands = new Land(new THREE.Group()); this.land = this.islands;
     this.scene.add(this.land.scene); this.water = new Water(r, this.scene, this.sky); this.spray = new Spray(this.scene);
-    this.comp = new THREE.EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-    this.comp.addPass(new THREE.RenderPass(this.scene, this.cam)); this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), .26, .55, 2.4); this.comp.addPass(this.bloom); this.comp.addPass(new THREE.OutputPass());
+    this.comp = new THREE.EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: RenderScale.mobile() ? 2 : 4 }));
+    this.comp.addPass(new THREE.RenderPass(this.scene, this.cam));
+    if (!RenderScale.mobile()) {
+      this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), .26, .55, 2.4);
+      this.comp.addPass(this.bloom);
+    }
+    this.comp.addPass(new THREE.OutputPass());
     this.t = 40; this.last = 0; this.keys = {}; this.look = { y: 0, p: LOOK, ty: 0, tp: LOOK }; this.auto = false; this.fly = { p: new THREE.Vector3(), v: new THREE.Vector3(), y: 0, q: 0, ty: 0, tq: 0 }; this.me = this.boat.me; this.talk = new Talk(this); this.orb = { y: 2.5, p: .16, d: 13 }; this.view = 'menu'; this.side = -1; this.looked = 0; this.fov = FOV; this.hist = []; this.log = []; this.main = new Line(this, 1, [0x2a62b8, '#2d62ad']); this.jibR = new Line(this, -1, [0xc0342c, '#b8322c']); this.histT = 0; this.track = [];
-    this.les = 0; this.done = false; this.hold = 0; this.windK = 2; this.q = Math.min(devicePixelRatio || 1, 2); this.quality = new RenderScale(this.q); this.paused = false; this.sound = true;
+    this.les = 0; this.done = false; this.hold = 0; this.windK = 2; this.q = RenderScale.start(); this.quality = new RenderScale(RenderScale.limit()); this.paused = false; this.sound = true;
     this.helm = 'me'; this.dining = new Dining(this.boat); this.dining.say = s => this.say(s); this.dining.inWay = () => this.onboard.inWay(this.dining.galley.dt); this.swap = new Swap(this); this.sipT = 14;
     this.onboard = new Onboard(this);
     this.setSky('morning'); this.setWind(2); this.input(); this.mapBase = this.drawBase(); this.size(); addEventListener('resize', () => this.size());
@@ -28,7 +33,10 @@ class Game {
   // Чьими глазами смотрим: 'helm' у штурвала, 'sheets' на шкотах. Люди меняются местами, а вид остаётся за человеком.
   get eyes() { const me = this.swap.at === 'me'; return this.view === 'fp' ? me ? 'helm' : 'sheets' : this.view === 'crew' ? me ? 'sheets' : 'helm' : null; }
   get sails() { return this.swap.at === 'crew'; }      // игрок на шкотах, Сергей за штурвалом
-  size() { this.redraw = true; const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.q); this.r.setSize(w, h, false); this.comp.setPixelRatio(this.q); this.comp.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const b = this.r.getDrawingBufferSize(new THREE.Vector2()); this.water.u.uRes.value.copy(b); this.water.refl.setSize(Math.max(2, b.x >> 1), Math.max(2, b.y >> 1)); }
+  size() { this.redraw = true; const w = innerWidth, h = innerHeight;
+    this.quality.max = RenderScale.limit();
+    this.q = Math.min(this.q, this.quality.max);
+    this.r.setPixelRatio(this.q); this.r.setSize(w, h, false); this.comp.setPixelRatio(this.q); this.comp.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const b = this.r.getDrawingBufferSize(new THREE.Vector2()); this.water.u.uRes.value.copy(b); this.water.refl.setSize(Math.max(2, b.x >> 1), Math.max(2, b.y >> 1)); }
   setSky(k) { this.sky.set(k); const p = this.sky.p; this.sun.color.setRGB(...p.sun); this.sun.intensity = p.power * .82; this.r.toneMappingExposure = p.exp; this.scene.fog.color.setRGB(p.hor[0] * .92, p.hor[1] * .92, p.hor[2] * .95); this.scene.environmentIntensity = .95; this.label('bSky', p.name, k); this.land.evening(k === 'sunset' ? 1.5 : 0, this.r, this.sky.u.uSunDir.value); }
   reef(n) {
     this.sim.reef = n;
@@ -96,12 +104,46 @@ class Game {
   }
   input() {
     const c = $('c'), P = new Map(), rope = e => { if (!this.framed && this.view === 'fp' && !this.paused && !this.swap.busy) for (const l of [this.main, this.jibR]) { const w = l.hit(e.clientX, e.clientY); if (w) return { l, w }; } return null; };
-    c.addEventListener('pointerdown', e => { const r = rope(e); if (r && this.sails) { this.setAuto(false); this.pull = { i: r.l === this.main ? 0 : 1, dir: r.w === 'lever' ? 1 : -1 }; } else if (r) { this.setAuto(false); if (r.w === 'lever') r.l.toggle(); else r.l.grab(r.w); } P.set(e.pointerId, { x: e.clientX, y: e.clientY, r, distance: 0 }); c.setPointerCapture(e.pointerId); c.classList.toggle('held', true); });
-    c.addEventListener('pointermove', e => { const d = P.get(e.pointerId); if (!d) { c.classList.toggle('rope', !!rope(e)); return; } const x = e.clientX - d.x, y = e.clientY - d.y; d.distance += Math.hypot(x,y); d.x = e.clientX; d.y = e.clientY; if (d.r) { if (d.r.w !== 'lever' && !this.sails) d.r.l.drag(x, y, e.clientX, e.clientY); return; } this.looked += (Math.abs(x) + Math.abs(y)) * .004; if (this.eyes === 'helm') { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, lerp(DOWN, -.45, smooth(.5, 1.1, Math.abs(this.look.ty))), 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else if (this.view === 'free') { this.fly.ty -= x * .0042; this.fly.tq = clamp(this.fly.tq - y * .0036, -1.5, 1.5); } else { if (x || y) this.scenic = false; this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); } });
+    const gap = () => {
+      const [a, b] = P.values();
+      return Math.max(16, Math.hypot(a.x - b.x, a.y - b.y));
+    };
+    c.addEventListener('pointerdown', e => {
+      const r = P.size ? null : rope(e);
+      if (r && this.sails) { this.setAuto(false); this.pull = { i: r.l === this.main ? 0 : 1, dir: r.w === 'lever' ? 1 : -1 }; }
+      else if (r) { this.setAuto(false); if (r.w === 'lever') r.l.toggle(); else r.l.grab(r.w); }
+      P.set(e.pointerId, { x: e.clientX, y: e.clientY, r, distance: 0 });
+      c.setPointerCapture(e.pointerId);
+      c.classList.add('held');
+      if (P.size > 1) for (const point of P.values()) {
+        // При масштабировании отпускаем шкот и подавляем нажатия после жеста.
+        if (point.r) { point.r.l.release(); this.pull = point.r = null; }
+        point.distance = Infinity;
+      }
+    });
+    c.addEventListener('pointermove', e => {
+      const d = P.get(e.pointerId);
+      if (!d) { c.classList.toggle('rope', !!rope(e)); return; }
+      const before = P.size === 2 ? gap() : 0;
+      const x = e.clientX - d.x, y = e.clientY - d.y;
+      d.distance += Math.hypot(x, y); d.x = e.clientX; d.y = e.clientY;
+      if (P.size > 1) {
+        if (!before) return;
+        const k = before / gap();
+        if (this.eyes === 'helm') this.fov = clamp(this.fov * k, 24, 86);
+        else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom * k, 36, 90);
+        else if (this.view === 'free') this.fly.v.add(this.flyDir(0, 0, clamp(1 - k, -.12, .12) * 3));
+        else { this.scenic = false; this.orb.d = clamp(this.orb.d * k, 6, 60); }
+        return;
+      }
+      if (d.r) { if (d.r.w !== 'lever' && !this.sails) d.r.l.drag(x, y, e.clientX, e.clientY); return; } this.looked += (Math.abs(x) + Math.abs(y)) * .004; if (this.eyes === 'helm') { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, lerp(DOWN, -.45, smooth(.5, 1.1, Math.abs(this.look.ty))), 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else if (this.view === 'free') { this.fly.ty -= x * .0042; this.fly.tq = clamp(this.fly.tq - y * .0036, -1.5, 1.5); } else { if (x || y) this.scenic = false; this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); } });
     const up = e => { const d = P.get(e.pointerId); if (d && d.r) { d.r.l.release(); this.pull = null; }
       if (this.framed && e.type==='pointerup' && d && d.distance<6) this.frameView(false);
       else if (e.type === 'pointerup' && d && !d.r && d.distance < 6) this.onboard.hit(e.clientX, e.clientY);
-      P.delete(e.pointerId); c.classList.toggle('held', false); }; for (const b of document.querySelectorAll('#pads button,#flypad button')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { this.keys[k] = 1; b.setPointerCapture(e.pointerId); }); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { this.keys[k] = 0; }); } c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+      P.delete(e.pointerId); c.classList.toggle('held', P.size > 0);
+    };
+    for (const b of document.querySelectorAll('#pads button,#flypad button')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { this.keys[k] = 1; b.setPointerCapture(e.pointerId); }); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { this.keys[k] = 0; }); }
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(n, up);
     c.addEventListener('wheel', e => { e.preventDefault(); if (this.eyes === 'helm') this.fov = clamp(this.fov + e.deltaY * .03, 24, 86); else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom + e.deltaY * .035, 36, 90); else if (this.view === 'free') this.fly.v.add(this.flyDir(0, 0, -clamp(e.deltaY, -120, 120) * .03)); else { this.scenic = false; this.orb.d = clamp(this.orb.d * (1 + e.deltaY * .001), 6, 60); } }, { passive: false });
     const map = { KeyU: 'vCrew', KeyJ: 'vCabin', KeyO: 'bFrame', KeyY: 'bCall', KeyL: 'bLock', KeyM: 'bMap', KeyT: 'bSky', KeyR: 'bReef', KeyN: 'bSnd', KeyH: 'bHelp', KeyG: 'bJib', KeyB: 'bWine', KeyF: 'bSmoke', KeyX: 'bSit', KeyZ: 'bSwap', KeyK: 'bAuto', KeyI: 'bHide' };
     addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.paused) {
@@ -430,7 +472,8 @@ class Game {
       const M = this.me, F = M.F, nr = M.near || 0, sip = a => M.act ? lerp(a[1], a[2], M.tilt) : a[0], bk = lerp(BACK - (BACK + NEAR.f) * M.down, sip(SIP.f), nr), e = this.eye.set(M.eye.x + Math.sin(F) * bk, M.eye.y + lerp(.08 - (.08 + NEAR.d) * M.down, sip(SIP.y), nr), M.eye.z + Math.cos(F) * bk).applyMatrix4(g.matrixWorld);
       const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -S.psi, 0)), q = g.quaternion.clone().slerp(flat, .55); if (this.snap) this.cq.copy(q); else this.cq.slerp(q, 1 - Math.exp(-dt * 9)); this.snap = false;
       const f = 1 - Math.exp(-dt * 14); L.y += (L.ty - L.y) * f; L.p += (L.tp - L.p) * f;
-      C.position.copy(e); C.quaternion.copy(this.cq).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(M.gaze, L.y + F, 0, 'YXZ'))); C.fov += (this.fov - C.fov) * .2; C.near = lerp(.09, .04, nr);
+      C.position.copy(e); C.quaternion.copy(this.cq).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(M.gaze, L.y + F, 0, 'YXZ'))); const fov = this.fov + 13 * smooth(1, .52, C.aspect) * smooth(42, 76, this.fov);
+      C.fov += (fov - C.fov) * (1 - Math.exp(-dt * 13)); C.near = lerp(.09, .018, nr);
     } else { C.near = .09; if (this.view === 'free') this.flight(dt); else {
       const o = this.orb; if (this.view === 'menu') { o.y = (corsica ? .99 : -.42) + Math.sin(this.t * .045) * .12; o.p = .1; o.d = lerp(20, corsica ? 14.7 : 13, smooth(.55, 1.25, C.aspect)); }
       const lift = this.scenic && this.passage ? this.panorama() : 0;

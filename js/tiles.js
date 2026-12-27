@@ -26,18 +26,38 @@
   const x2lon = (x, z) => x / 2 ** z * 360 - 180, y2lat = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI;
   let tpl = null; const memo = new Map();
   const planet = () => tpl || (tpl = fetch('https://tiles.openfreemap.org/planet').then(r => r.json()).then(j => j.tiles[0]).catch(e => { tpl = null; throw e; }));
+  // Общий предел для обоих видов плиток. Оставляем рядом с яхтой те,
+  // к которым недавно обращались, в том числе при возвращении с карты.
+  function cached(k, load) {
+    if (memo.has(k)) { const q = memo.get(k); memo.delete(k); memo.set(k, q); return q; }
+    const q = load(); memo.set(k, q);
+    q.catch(() => { if (memo.get(k) === q) memo.delete(k); });
+    if (memo.size > 260) memo.delete(memo.keys().next().value);
+    return q;
+  }
   async function vector(z, x, y, want) {
     const n = 2 ** z; x = ((x % n) + n) % n; if (y < 0 || y >= n) return {};
-    const k = z + '/' + x + '/' + y + want; if (memo.has(k)) return memo.get(k);
-    const q = planet().then(t => fetch(t.replace('{z}', z).replace('{x}', x).replace('{y}', y))).then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).then(b => decode(b, want));
-    memo.set(k, q); q.catch(() => memo.delete(k)); if (memo.size > 260) memo.delete(memo.keys().next().value); return q;
+    return cached(z + '/' + x + '/' + y + want, async () => {
+      const t = await planet(), r = await fetch(t.replace('{z}', z).replace('{x}', x).replace('{y}', y));
+      return r.ok ? decode(await r.arrayBuffer(), want) : {};
+    });
   }
-  // Высоты в метрах, 256 × 256.
+  // Высоты в метрах, 256 × 256. Читаем плитки по очереди из одного холста.
+  let relief;
   async function height(z, x, y) {
-    const n = 2 ** z; x = ((x % n) + n) % n; const k = 'h' + z + '/' + x + '/' + y; if (memo.has(k)) return memo.get(k);
-    const q = fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`).then(r => { if (!r.ok) throw new Error('Рельеф: ' + r.status); return r.blob(); }).then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })).then(im => { const c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536); for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768; return h; });
-    memo.set(k, q); q.catch(() => memo.delete(k)); return q;
+    const n = 2 ** z; x = ((x % n) + n) % n;
+    return cached('h' + z + '/' + x + '/' + y, async () => {
+      const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`);
+      if (!r.ok) throw new Error('Рельеф: ' + r.status);
+      const im = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      const g = relief ||= new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true });
+      g.globalCompositeOperation = 'copy';
+      try { g.drawImage(im, 0, 0); } finally { im.close(); }
+      const d = g.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
+      for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+      return h;
+    });
   }
-  const api = { decode, vector, height, lon2x, lat2y, x2lon, y2lat };
+  const api = { prepare: planet, decode, vector, height, lon2x, lat2y, x2lon, y2lat };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.TILES = api;
 })(typeof self === 'object' ? self : globalThis);

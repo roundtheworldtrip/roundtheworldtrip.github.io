@@ -1,12 +1,22 @@
 // Карта, приборы и переход на борт.
 'use strict';
+const version = new URL(document.currentScript.src).search;
+// Погода задаёт один и тот же комплект при загрузке и при смене одежды в пути.
+const WARDROBE = { SAILOR: 'js/game/sailor-model.js', PLAYER: 'js/game/player-model.js', SAILOR_COLD: 'js/game/sailor-cold.js', PLAYER_COLD: 'js/game/player-cold.js', SAILOR_RAIN: 'js/game/sailor-rain.js', PLAYER_RAIN: 'js/game/player-rain.js' };
+function outfitFor(wx, wasCold = false, wet = 0) {
+  const c = wx?.code ?? 0, temp = wx?.temp, cold = temp != null && temp < (wasCold ? 12 : 10);
+  const fall = c < 51 ? null : (c >= 71 && c <= 77) || c === 85 || c === 86 || temp < .5 ? 'snow' : 'rain';
+  if (fall === 'rain') wet = Date.now(); // дождевики снимают через двадцать минут
+  const suffix = Date.now() - wet < 12e5 ? '_RAIN' : cold ? '_COLD' : '';
+  return { cold, wet, fall, crew: 'SAILOR' + suffix, me: 'PLAYER' + suffix };
+}
 {
   const $ = i => document.getElementById(i), { KN } = VOY, ru = (v, d = 0) => v.toFixed(d).replace('.', ',').replace('-', '−');
   const { DEPART } = VOY;
   const DAY = { land: '#e6ebe8', wood: '#c3d3c6', ice: '#f7fbfd', town: '#d9dcda', water: '#2f86a8', river: '#2f86a8', edge: '#24708f', road: '#ffffff', house: '#c9cbc9', line: '#8fa3a5', ink: '#12303c', halo: '#f4f8f7', sea: '#dff1f7', plan: '#0d3a4c', wind: '255,255,255' };
   const NIGHT = { land: '#1b2f38', wood: '#1f3a3c', ice: '#3d5560', town: '#2a3d46', water: '#08202f', river: '#0b293b', edge: '#123a50', road: '#3b5561', house: '#33474f', line: '#4b6a76', ink: '#e2eef2', halo: '#10232c', sea: '#7fb2c6', plan: '#bfe3ee', wind: '170,220,240' };
   const TRACK = '#ff4a36';
-  let map, voy, route, trip = null, pal = NIGHT, dark = true, offset = 3 * 3600, zone = false, eta = null, boatEl, portsEl = [];
+  let map, voy, route, trip = null, pal = NIGHT, dark = true, offset = 3 * 3600, zone = false, eta = null, boatEl;
 
   const style = p => ({
     version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources: { osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' }, plan: { type: 'geojson', data: planLine() }, track: { type: 'geojson', data: trackLine() } },
@@ -23,8 +33,8 @@
       { id: 'plan', type: 'line', source: 'plan', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.plan, 'line-opacity': .75, 'line-width': 2, 'line-dasharray': [.1, 2.6] } },
       { id: 'track0', type: 'line', source: 'track', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': dark ? '#04131c' : '#ffffff', 'line-opacity': .7, 'line-width': 7 } },
       { id: 'track', type: 'line', source: 'track', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': TRACK, 'line-width': 3.6 } },
-      { id: 'seas', type: 'symbol', source: 'osm', 'source-layer': 'water_name', filter: ['==', ['geometry-type'], 'Point'], layout: { 'text-field': name, 'text-font': ['Noto Sans Italic'], 'text-size': ['interpolate', ['linear'], ['zoom'], 2, 12, 8, 17], 'text-max-width': 7 }, paint: { 'text-color': p.sea } },
-      { id: 'country', type: 'symbol', source: 'osm', 'source-layer': 'place', maxzoom: 6.5, filter: ['==', ['get', 'class'], 'country'], layout: { 'text-field': name, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 2, 12, 6, 18], 'text-max-width': 7 }, paint: { 'text-color': p.ink, 'text-halo-color': p.halo, 'text-halo-width': 1.4, 'text-opacity': .8 } },
+      { id: 'seas', type: 'symbol', minzoom: 1.4, source: 'osm', 'source-layer': 'water_name', filter: ['==', ['geometry-type'], 'Point'], layout: { 'text-field': name, 'text-font': ['Noto Sans Italic'], 'text-size': ['interpolate', ['linear'], ['zoom'], 2, 12, 8, 17], 'text-max-width': 7 }, paint: { 'text-color': p.sea } },
+      { id: 'country', type: 'symbol', minzoom: 1.4, source: 'osm', 'source-layer': 'place', maxzoom: 6.5, filter: ['==', ['get', 'class'], 'country'], layout: { 'text-field': name, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 2, 12, 6, 18], 'text-max-width': 7 }, paint: { 'text-color': p.ink, 'text-halo-color': p.halo, 'text-halo-width': 1.4, 'text-opacity': .8 } },
       { id: 'city', type: 'symbol', source: 'osm', 'source-layer': 'place', minzoom: 4.5, filter: ['in', ['get', 'class'], ['literal', ['city', 'town']]], layout: { 'text-field': name, 'text-font': ['Noto Sans Regular'], 'symbol-sort-key': ['coalesce', ['get', 'rank'], 20], 'text-size': ['interpolate', ['linear'], ['zoom'], 5, ['match', ['get', 'class'], 'city', 13, 11], 12, ['match', ['get', 'class'], 'city', 22, 15]] }, paint: { 'text-color': p.ink, 'text-halo-color': p.halo, 'text-halo-width': 1.4 } },
       { id: 'village', type: 'symbol', source: 'osm', 'source-layer': 'place', minzoom: 10.5, filter: ['in', ['get', 'class'], ['literal', ['village', 'suburb', 'island']]], layout: { 'text-field': name, 'text-font': ['Noto Sans Regular'], 'text-size': 13 }, paint: { 'text-color': p.ink, 'text-halo-color': p.halo, 'text-halo-width': 1.3, 'text-opacity': .85 } },
     ],
@@ -55,7 +65,7 @@
     const c = live(), go = c.go, wx = go.wx, p = route.place(c.s, c.y); $('mode').innerHTML = svg(go.mode === 'lock' ? 'lock' : 'sail'); $('mode').setAttribute('aria-label', { lock: 'в шлюзе', tack: 'лавируют', sail: 'под парусом' }[go.mode]);
     $('spd').textContent = ru(go.v * KN, 1) + ' уз'; $('km').textContent = Math.round(c.s / 1e3).toLocaleString('ru-RU') + ' км';
     for (const e of document.querySelectorAll('.wx')) e.hidden = !wx; $('off').hidden = !!wx;
-    if (wx) { $('arrow').style.transform = `rotate(${wx.wd + 180 - (trip && !trip.paused ? 0 : map.getBearing())}deg)`; $('wind').textContent = ru(wx.ws) + ' м/с'; $('sky').innerHTML = svg(sky(wx.code, dark)); $('temp').textContent = (wx.temp > .5 ? '+' : '') + ru(Math.round(wx.temp) || 0) + '°'; }
+    if (wx) { $('arrow').style.transform = `rotate(${wx.wd + 180 - (trip && !trip.paused ? 0 : (map?.getBearing() || 0))}deg)`; $('wind').textContent = ru(wx.ws) + ' м/с'; $('sky').innerHTML = svg(sky(wx.code, dark)); $('temp').textContent = (wx.temp > .5 ? '+' : '') + ru(Math.round(wx.temp) || 0) + '°'; }
     $('clock').textContent = new Date(Date.now() + offset * 1e3).toISOString().slice(11, 16);
     const n = route.ports.find(o => o.s > c.s + 300); $('next').hidden = !n; if (n) { $('port').textContent = n.name; $('when').textContent = eta ? span(eta(n.s) - Date.now()) : ''; }
     return { c, p };
@@ -65,20 +75,20 @@
   }
   function tick() {
     const { c, p } = panel(); if (boatEl) { boatEl.setLngLat(p); boatEl.setRotation(c.go.course); }
-    if (theme(p) && map.isStyleLoaded()) map.setStyle(style(pal));
+    if (theme(p) && map?.isStyleLoaded()) map.setStyle(style(pal));
   }
   let fed = 0;
-  async function feed() {
-    fed = Date.now(); try { const j = await news('data/weather.json'); voy.supply(j); if (j.offset != null) { offset = j.offset; zone = true; } } catch (e) { /* прогноза на сайте нет, спросим погоду сами */ }
+  async function feed(weather = news('data/weather.json')) {
+    fed = Date.now(); try { const j = await weather; voy.supply(j); if (j?.offset != null) { offset = j.offset; zone = true; } } catch (e) { /* прогноза на сайте нет, спросим погоду сами */ }
   }
   async function minute() {
-    try { if (Date.now() - fed > 3 * 36e5) await feed(); await voy.run(Date.now()); eta = voy.ahead(); map.getSource('track')?.setData(trackLine()); map.getSource('plan')?.setData(planLine()); } catch (e) { console.warn(e); }
+    try { if (Date.now() - fed > 3 * 36e5) await feed(); await voy.run(Date.now()); eta = voy.ahead(); map?.getSource('track')?.setData(trackLine()); map?.getSource('plan')?.setData(planLine()); } catch (e) { console.warn(e); }
   }
 
   // ---------- ветер на карте ----------
   const field = { cells: new Map(), step: 1 };
   async function gather() {
-    if (!$('bWind').classList.contains('on')) return; field.own = local(); if (field.own) return; const b = map.getBounds(), w = Math.min(360, b.getEast() - b.getWest()), st = [.1, .25, .5, 1, 2, 4, 8, 15, 30].find(q => w / q <= 9) || 30, pts = [], keys = [];
+    if (map.getZoom() < 1.4 || (trip && !trip.paused) || !$('bWind').classList.contains('on')) return; field.own = local(); if (field.own) return; const b = map.getBounds(), w = Math.min(360, b.getEast() - b.getWest()), st = [.1, .25, .5, 1, 2, 4, 8, 15, 30].find(q => w / q <= 9) || 30, pts = [], keys = [];
     if (st !== field.step) { field.cells.clear(); field.step = st; }
     for (let y = Math.floor(b.getSouth() / st); y <= Math.ceil(b.getNorth() / st); y++) for (let x = Math.floor(b.getWest() / st); x <= Math.ceil(b.getEast() / st); x++) { const k = x + '/' + y; if (Math.abs(y * st) < 85 && !field.cells.has(k)) { keys.push(k); pts.push([x * st, y * st]); } }
     for (let i = 0; i < pts.length && i < 80; i += 80) {
@@ -94,7 +104,7 @@
     const size = () => { const r = Math.min(2, devicePixelRatio); W = innerWidth; H = innerHeight; c.width = W * r; c.height = H * r; g.setTransform(r, 0, 0, r, 0, 0); P = Array.from({ length: Math.min(420, W * H / 2400) }, () => ({ x: Math.random() * W, y: Math.random() * H, n: Math.random() * 90 })); }; size(); addEventListener('resize', size);
     map.on('movestart', () => { moving = true; g.clearRect(0, 0, W, H); }); map.on('moveend', () => { moving = false; clearTimeout(streaks.q); streaks.q = setTimeout(gather, 500); });
     const f = t => {
-      requestAnimationFrame(f); if (moving || document.hidden || (trip && !trip.paused) || !$('bWind').classList.contains('on') || t - last < 30) return; last = t;
+      requestAnimationFrame(f); if (moving || document.hidden || map.getZoom() < 1.4 || (trip && !trip.paused) || !$('bWind').classList.contains('on') || t - last < 30) return; last = t;
       g.globalCompositeOperation = 'destination-in'; g.fillStyle = 'rgba(0,0,0,.93)'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; g.lineWidth = 1.5; g.lineCap = 'round';
       const b = map.getBounds(), w = b.getEast() - b.getWest(), br = map.getBearing() * VOY.D, X = q => b.getWest() + w * q / W, Y = q => map.unproject([W / 2, q]).lat;
       for (const p of P) { const v = br ? (() => { const l = map.unproject([p.x, p.y]); return blow(l.lng, l.lat); })() : blow(X(p.x), Y(p.y)); if (!v || --p.n < 0) { p.x = Math.random() * W; p.y = Math.random() * H; p.n = 40 + Math.random() * 60; continue; } const m = Math.hypot(...v), k = .22, vx = (v[0] * Math.cos(br) - v[1] * Math.sin(br)) * k, vy = -(v[0] * Math.sin(br) + v[1] * Math.cos(br)) * k; g.strokeStyle = `rgba(${pal.wind},${Math.min(.75, .18 + m * .045)})`; g.beginPath(); g.moveTo(p.x, p.y); p.x += vx; p.y += vy; g.lineTo(p.x, p.y); g.stroke(); }
@@ -103,46 +113,170 @@
   }
 
   // ---------- борт ----------
-  const ORDER = ['world', 'physics', 'sky', 'water', 'spray', 'talk', 'acts', 'face', 'man', 'deck', 'crew', 'skipper', 'fare', 'meal', 'galley', 'tug', 'boat', 'lines', 'swap', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon', 'game'];
-  const put = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5msobo'; s.async = false; s.onload = ok; s.onerror = () => no(new Error(u)); document.head.append(s); });
+  // Сохраняем удачные загрузки при повторе. Скрипты с глобальными классами
+  // нельзя выполнять дважды, а наследникам нужны уже загруженные родители.
+  const loaded = new Map(), mapLib = 'lib/maplibre-gl.js';
+  function put(file, priority = 'auto') {
+    if (loaded.has(file)) return loaded.get(file);
+    const task = new Promise((ok, no) => {
+      const s = document.createElement('script'); s.src = file === mapLib ? file : file + version; s.fetchPriority = priority;
+      s.onload = () => ok(); s.onerror = () => { loaded.delete(file); s.remove(); no(new Error(file)); };
+      document.head.append(s);
+    });
+    loaded.set(file, task); return task;
+  }
+  function loadBoard() {
+    const game = n => put('js/game/' + n + '.js');
+    const world = game('world'), crew = game('crew'), sky = game('sky'), base = game('game');
+    const others = ['three', 'physics', 'water', 'spray', 'talk', 'acts', 'face', 'man', 'deck', 'fare', 'meal', 'galley', 'tug', 'boat', 'lines', 'swap', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon'];
+    return Promise.all([...others.map(game), put('js/places.js'), put('js/day.js'), put('js/nature.js'), put('js/chat.js'),
+      world.then(() => put('js/shore.js')), crew.then(() => game('skipper')), Promise.all([sky, base]).then(() => put('js/trip.js'))]);
+  }
   let boarding = false, seen = null;
   async function board() {
-    if (boarding) return; boarding = true; document.body.classList.add('boarding'); $('fail').hidden = true;
+    if (boarding) return; boarding = true; document.body.classList.add('boarding'); $('fail').hidden = true; $('again').onclick = board;
     let ac = trip?.ac || null; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { }
     try {
-      if (!trip) { await Promise.all([put('js/game/three.js'), ...ORDER.map(n => put(`js/game/${n}.js`)), put('js/places.js'), put('js/shore.js'), put('js/day.js'), put('js/nature.js'), put('js/chat.js'), put('js/trip.js')]); trip = Trip.make($('scene'), voy); trip.onview = seen; Object.defineProperty(trip, 'offset', { get: () => offset }); if (ac) { trip.ac = ac; trip.deckSound = new DeckSound(ac, trip); } put('js/game/moves.js'); put('js/game/food.js'); put('js/game/voices.js'); }
-      document.body.classList.add('aboard'); trip.onlag = () => trip.resume(minute().then(tick)); await trip.enter(); document.body.classList.remove('boarding'); history.replaceState(null, '', '#bort'); panel();
-    } catch (e) { console.error(e); document.body.classList.remove('boarding', 'aboard'); $('fail').hidden = false; trip = trip?.shore ? trip : null; }
-    boarding = false;
+      if (!trip) {
+        const ready = loadBoard(), clothes = outfitFor(live().go.wx);
+        // Модели загружаются вместе с движком, выполняются только после создания лодки.
+        for (const id of [clothes.crew, clothes.me]) {
+          const link = document.createElement('link'); link.rel = 'preload'; link.as = 'script'; link.href = WARDROBE[id] + version;
+          document.head.append(link);
+        }
+        TILES.prepare().catch(() => {}); // адреса плиток пригодятся при постройке берега
+        await ready;
+        trip = Trip.make($('scene'), voy); trip.onview = seen; Object.defineProperty(trip, 'offset', { get: () => offset });
+        if (ac) { trip.ac = ac; trip.deckSound = new DeckSound(ac, trip); }
+      }
+      document.body.classList.add('aboard'); trip.onlag = () => trip.resume(minute().then(tick));
+      const entering = trip.enter();
+      for (const n of ['moves', 'food', 'voices']) put('js/game/' + n + '.js', n === 'moves' ? 'auto' : 'low').catch(console.warn);
+      await entering;
+      if (document.body.classList.contains('aboard')) { history.replaceState(null, '', '#bort'); panel(); }
+    } catch (e) {
+      console.error(e); document.body.classList.remove('aboard'); $('fail').hidden = false;
+      if (trip) trip.leave(); else ac?.close();
+    } finally { boarding = false; document.body.classList.remove('boarding'); }
   }
-  function ashore() { trip?.leave(); document.body.classList.remove('aboard'); history.replaceState(null, '', location.pathname + location.search); map.resize(); }
+  async function ashore() {
+    $('fail').hidden = true;
+    if (!map) {
+      $('again').onclick = ashore; document.body.classList.add('boarding');
+      try { await put(mapLib); makeMap(); }
+      catch (e) { console.error(e); $('fail').hidden = false; return; }
+      finally { document.body.classList.remove('boarding'); }
+    }
+    trip?.leave(); document.body.classList.remove('aboard'); history.replaceState(null, '', location.pathname + location.search); map.resize(); gather();
+  }
 
-  // ---------- запуск ----------
-  async function start() {
-    route = new VOY.Route(await (await fetch('data/route.json')).json()); voy = new VOY.Voyage(route, DEPART, VOY.openMeteo);
-    try { voy.restore(await news('data/log.json')); } catch (e) { /* журнала ещё нет */ }
-    await feed();
-    let ok = true; try { await voy.run(Date.now()); eta = voy.ahead(); } catch (e) { ok = false; console.warn(e); }
-    const c = live(), p = route.place(c.s, c.y); pal = null; theme(p);
+  // На детальной карте обычно видны лишь несколько из сотен портов.
+  // Только им нужны DOM, обработчики и слежение за движением карты.
+  function portsOnMap() {
+    const dots = route.ports.map(port => {
+      const [lng, lat] = route.point(port.s);
+      return { port, lng, lat, marker: null };
+    });
+    let pending = false;
+    function marker(d, at) {
+      const o = d.port, b = document.createElement('button');
+      b.className = 'port'; b.setAttribute('aria-label', o.name);
+      b.onclick = e => {
+        e.stopPropagation();
+        const past = voy.passed(o.s), t = past ?? eta?.(o.s);
+        const info = document.createElement('div');
+        info.innerHTML = '<b></b><span></span>';
+        info.children[0].textContent = o.name;
+        const date = o.s < 1 ? DEPART : t;
+        if (date != null) {
+          const year = new Date(date).getFullYear() > 2026 && date - Date.now() > 6e9;
+          info.children[1].textContent = (o.s < 1 || past != null ? '' : '≈ ') +
+            new Date(date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) });
+        }
+        new maplibregl.Popup({ offset: 12, closeButton: false }).setDOMContent(info).setLngLat(d.marker.getLngLat()).addTo(map);
+      };
+      return new maplibregl.Marker({ element: b }).setLngLat(at).addTo(map);
+    }
+    function sift() {
+      pending = false;
+      $('map').classList.toggle('overview', map.getZoom() < 1.4);
+      const bounds = map.getBounds(), center = map.getCenter().lng, visible = [];
+      const next = dots.find(d => d.port.s > voy.state.s);
+      function show(d) {
+        const lng = d.lng + 360 * Math.round((center - d.lng) / 360);
+        const at = [lng, d.lat], point = bounds.contains(at) && map.project(at);
+        // Ближайший по маршруту порт занимает место первым.
+        if (!point || visible.some(p => (p.x - point.x) ** 2 + (p.y - point.y) ** 2 < 900)) {
+          d.marker?.remove(); d.marker = null;
+          return;
+        }
+        visible.push(point);
+        d.marker ||= marker(d, at);
+        d.marker.getElement().classList.toggle('past', d.port.s <= voy.state.s);
+      }
+      if (next) show(next);
+      for (const d of dots) if (d !== next) show(d);
+    }
+    const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(sift); } };
+    map.on('move', schedule); map.on('resize', schedule); sift();
+  }
+
+  // Прямая ссылка #bort обходится без второго WebGL-контекста и плиток скрытой карты.
+  function makeMap() {
+    if (map) return;
+    const c = live(), p = route.place(c.s, c.y);
     map = new maplibregl.Map({ container: 'map', style: style(pal), center: [p[0], p[1]], zoom: 11.2, attributionControl: false, dragRotate: false, pitchWithRotate: false, maxZoom: 17 }); map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> · <a href="https://open-meteo.com/" target="_blank">Погода: Open-Meteo</a> (CC BY 4.0) · Рельеф и глубины: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">Terrain Tiles</a>, ETOPO1 (NOAA)' }), 'top-left');
+    // В портретной ориентации стандартный предел MapLibre привязывает
+    // масштаб мира к высоте, поэтому «Весь маршрут» обрезает оба океана.
+    map.setTransformConstrain((center, zoom) => {
+      const t = map.transform, w = innerWidth, h = innerHeight;
+      if (w >= h || t.tileSize * 2 ** zoom >= h) return t.defaultConstrain(center, zoom);
+      return { center: new maplibregl.LngLat(center.lng, 0), zoom: Math.max(zoom, Math.log2(w / t.tileSize)) };
+    });
     map.on('load', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
     const e = document.createElement('button'); e.id = 'boat'; e.setAttribute('aria-label', 'Подняться на борт'); e.innerHTML = '<i></i><svg viewBox="0 0 40 64" aria-hidden="true"><path class="hull" d="M20 2C32 18 34 38 30 60H10C6 38 8 18 20 2z"/><path class="deck" d="M20 9c8 13 10 28 7.500 46h-15C10 37 12 22 20 9z"/><path class="cab" d="M15 27h10l1 13H14z"/><path class="sail" d="M20 21C31 30 32 42 27 53L20 24z"/><circle cx="16.500" cy="47" r="2.600" class="a"/><circle cx="22" cy="51" r="2.600" class="b"/></svg>'; e.onclick = board;
     boatEl = new maplibregl.Marker({ element: e, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(p).addTo(map);
-    const dots = [], ahead = route.ports.find(o => o.s > c.s); for (const o of route.ports) { const b = document.createElement('button'); b.className = 'port'; b.setAttribute('aria-label', o.name); const q = route.point(o.s), pop = new maplibregl.Popup({ offset: 12, closeButton: false }); b.onclick = v => { v.stopPropagation(); const past = voy.passed(o.s), t = past ?? eta?.(o.s), d = document.createElement('div'); d.innerHTML = '<b></b><span></span>'; d.children[0].textContent = o.name; d.children[1].textContent = o.s < 1 ? new Date(DEPART).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : t ? (past ? '' : '≈ ') + new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...(new Date(t).getFullYear() > 2026 && t - Date.now() > 6e9 ? { year: 'numeric' } : {}) }) : ''; pop.setDOMContent(d).setLngLat(q).addTo(map); }; b.classList.toggle('past', o.s <= c.s); new maplibregl.Marker({ element: b }).setLngLat([q[0], q[1]]).addTo(map); dots[o === ahead ? 'unshift' : 'push']({ b, at: [q[0], q[1]] }); }
-    // Мест больше двухсот: издалека показываем только те, что не теснят друг друга.
-    const sift = () => { const P = []; for (const d of dots) { const p = map.project(d.at), w = P.some(o => Math.hypot(o.x - p.x, o.y - p.y) < 30); d.b.hidden = w; if (!w) P.push(p); } }; map.on('zoom', sift); map.on('resize', sift); sift();
-    panel(); streaks(); map.once('idle', gather); setInterval(tick, 1000); setInterval(minute, 60e3);
-    if (!zone) fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p[1].toFixed(2)}&longitude=${p[0].toFixed(2)}&current=temperature_2m&timezone=auto`).then(r => r.json()).then(j => { offset = j.utc_offset_seconds ?? Math.round(p[0] / 15) * 3600; panel(); }).catch(() => { });
+    portsOnMap();
+    streaks(); map.once('idle', gather);
     $('bBoat').onclick = () => { const q = live(); map.flyTo({ center: route.place(q.s, q.y).slice(0, 2), zoom: Math.max(11.2, map.getZoom()) }); };
-    $('bWorld').onclick = () => { const L = planLine().geometry.coordinates.concat(trackLine().geometry.coordinates), b = L.reduce((a, q) => a.extend(q), new maplibregl.LngLatBounds(L[0], L[0])); map.fitBounds(b, { padding: { top: 70, left: 40, right: 80, bottom: 150 } }); };
+    $('bWorld').onclick = () => {
+      if (innerWidth < innerHeight) {
+        map.flyTo({ center: [0, 0], zoom: Math.log2(innerWidth / map.transform.tileSize) });
+        return;
+      }
+      const L = planLine().geometry.coordinates.concat(trackLine().geometry.coordinates), b = L.reduce((a, q) => a.extend(q), new maplibregl.LngLatBounds(L[0], L[0]));
+      map.fitBounds(b, { padding: { top: 70, left: 40, right: 80, bottom: 150 } });
+    };
     $('bWind').onclick = () => { const on = $('bWind').classList.toggle('on'); $('bWind').setAttribute('aria-pressed', on); $('air').hidden = !on; if (on) gather(); };
-    $('bBoard').onclick = board; $('bMap').onclick = ashore; $('again').onclick = board;
-    const views = { orb: 'vOut', fp: 'vMe', crew: 'vMate', cabin: 'vCabin' }; seen = () => { for (const k in views) $(views[k]).classList.toggle('on', k === trip.view); }; for (const v in views) $(views[v]).onclick = () => trip.setView(v);
-    $('bSound').onclick = () => { trip.sound = !trip.sound; $('bSound').classList.toggle('on', trip.sound); };
+  }
+
+  // ---------- запуск ----------
+  async function start() {
+    const direct = location.hash === '#bort';
+    // Для #bort запускаем скрипты сразу. board() дождётся их и повторит только неудачные запросы.
+    if (direct) loadBoard().catch(() => {});
+    const [data] = await Promise.all([voyageData, direct ? null : put(mapLib)]);
+    voyageData = null;
+    const [path, log, weather] = data;
+    if (path.status === 'rejected') throw path.reason;
+    route = new VOY.Route(path.value); voy = new VOY.Voyage(route, DEPART, VOY.openMeteo);
+    try { voy.restore(log.value); } catch (e) { /* журнала ещё нет */ }
+    await feed(weather.value ?? null);
+    try { await voy.run(Date.now()); eta = voy.ahead(); } catch (e) { console.warn(e); }
+    const c = live(), p = route.place(c.s, c.y); pal = null; theme(p);
+    if (!direct) makeMap();
+    panel(); setInterval(tick, 1000); setInterval(minute, 60e3);
+    if (!zone) fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p[1].toFixed(2)}&longitude=${p[0].toFixed(2)}&current=temperature_2m&timezone=auto`).then(r => r.json()).then(j => { offset = j.utc_offset_seconds ?? Math.round(p[0] / 15) * 3600; panel(); }).catch(() => { });
+    $('bBoard').onclick = board; $('bMap').onclick = ashore;
+    const views = { orb: 'vOut', fp: 'vMe', crew: 'vMate', cabin: 'vCabin' };
+    const pressed = (id, on) => { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); };
+    seen = () => { for (const k in views) pressed(views[k], k === trip.view); };
+    for (const v in views) $(views[v]).onclick = () => v === 'cabin' ? trip.onboard.hatch() : trip.setView(v);
+    $('bSound').onclick = () => { trip.sound = !trip.sound; pressed('bSound', trip.sound); };
     addEventListener('keydown', k => { if (k.key === 'Escape' && document.body.classList.contains('aboard')) ashore(); });
     const back = () => { const m = minute().then(tick); trip?.resume(m); }; let hid = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) hid = Date.now(); else if (Date.now() - hid > 1500) back(); else if (trip) trip.last = 0; });
-    document.body.classList.add('ready'); if (location.hash === '#bort') board();
+    document.body.classList.add('ready'); if (direct) board();
     self.site = { get map() { return map; }, get voy() { return voy; }, get trip() { return trip; }, board, ashore, live };
   }
-  start().catch(e => { console.error(e); $('fail').hidden = false; });
+  start().catch(e => { console.error(e); $('again').onclick = () => location.reload(); $('fail').hidden = false; });
 }

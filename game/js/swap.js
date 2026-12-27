@@ -55,8 +55,8 @@ class Swap {
     c.k = c.side = -c.k; c.wait = c.hz = 0; c.forMe = c.next = c.relief = false; c.ask = null; c.job = null; c.linger = c.q[0] = c.q[1] = 0;
     c.clock = c.level < .3 ? 40 : 0; c.restDir = null;
     // Скамья теперь другая: считаем, насколько посуда стоит в стороне от своих мест на ней.
-    c.seat.position.set(Math.sign(c.k) * SIT.x, SIT.y, SIT.z); c.seat.rotation.y = -c.k * 1.26; c.seat.updateMatrix();
-    const ty = TBL.y - SIT.y; c.slip.mug.copy(glass).sub(table(new V(-.085, ty, .375))); c.slip.bot.copy(bottle).sub(table(new V(.116, ty, .385)));
+    c.seat.position.set(Math.sign(c.k) * SIT.x, c.low, SIT.z); c.seat.rotation.y = -c.k * 1.26; c.seat.updateMatrix();
+    const ty = TBL.y - c.low; c.slip.mug.copy(glass).sub(table(new V(-.085, ty, .375))); c.slip.bot.copy(bottle).sub(table(new V(.116, ty, .385)));
     if (!had) c.slip.mug.set(0, 0, 0);
     m.desk = mug; m.mug.rotation.y = 0; Object.assign(MINE, mug);
     if (time) { [m.mix, c.mix] = was; c.mix.hand = true; }

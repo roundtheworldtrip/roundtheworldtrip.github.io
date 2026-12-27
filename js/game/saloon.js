@@ -113,12 +113,12 @@ class Saloon {
     for(const side of [-1,1]) {
       const x = t=>side*t;
       for(let i=0;i<12;i++) {
-        const u=(i+.5)*.060, end=i<4?.41:.93;
+        const u=(i+.5)*.060, end=i<5?HATCH.z:.93;
         const batten=this.box(.061,.026,end+1.24,x(u),top(u), (end-1.24)/2, m.panel);
         batten.rotation.z=-.4*x(u);
         this.box(.003,.004,end+1.24,x(u-.03),top(u-.03)-.014,(end-1.24)/2,m.hull);
       }
-      for(const u of [.251,.545,.704]) {
+      for(const u of [.289,.545,.704]) {
         this.box(.035,.05,2.13,x(u),top(u)-.018,-.14,m.wood);
         this.box(.006,.007,2.13,x(u),top(u)-.045,-.14,m.light);
       }
@@ -153,10 +153,12 @@ class Saloon {
       for(const z of [-1.065,-.596,.023,.82])
         this.box(.052,.65,.031,x(.996),.42,z,m.dark);
     }
-    this.box(.485,.076,.073,0,1.274,.40,m.wood);
-    for(const s of [-1,1]) {
-      this.box(.054,.055,.57,s*.247,1.287,.648,m.light);
-      this.box(.446,.042,.971,s*.487,1.277,.44,m.panel);
+    // Рамка изнутри ограничивает тот же проём, что и крышка с палубы.
+    const {x: half, z: front} = HATCH, back = .93;
+    this.box(2 * half + .108, .076, .073, 0, 1.274, front - .0365, m.wood);
+    for (const s of [-1, 1]) {
+      this.box(.054, .055, back - front, s * (half + .027), 1.287, (back + front) / 2, m.light);
+      this.box(.71 - half, .042, .971, s * (.71 + half) / 2, 1.277, .44, m.panel);
     }
     this.box(1.38,.074,.092,0,1.235,-.55,m.wood);
     this.box(1.36,.009,.054,0,1.196,-.55,m.light);
@@ -351,11 +353,11 @@ class Saloon {
   companion() {
     const m=this.m;
     for(const s of [-1,1]) {
-      this.box(.512,1.544,.047,s*.47,.531,.899,m.wood);
+      this.box(.474,1.544,.047,s*.489,.531,.899,m.wood);
       this.box(.39,.983,.049,s*.89,.253,.897,m.wood);
-      this.box(.033,.772,.095,s*.223,.89,.878,m.dark);
-      this.rod([s*.277,.514,.764],[s*.277,1.187,.764],.016,m.metal);
-      for(const y of [.53,1.18]) this.rod([s*.277,y,.764],[s*.277,y,.89],.015,m.metal);
+      this.box(.033,.772,.095,s*(HATCH.jamb+.016),.89,.878,m.dark);
+      this.rod([s*.314,.514,.764],[s*.314,1.187,.764],.016,m.metal);
+      for(const y of [.53,1.18]) this.rod([s*.314,y,.764],[s*.314,y,.89],.015,m.metal);
       this.rod([s*.21,-.217,.617],[s*.21,.515,.866],.023,m.dark);
     }
     this.box(.46,.764,.043,0,.14,.898,m.dark);

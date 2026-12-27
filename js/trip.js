@@ -28,15 +28,21 @@ class Trip extends Game {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.info.autoReset = false;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(52, 1, .09, 60000); Man.eye = this.cam.position; this.cam.layers.enable(1);
     this.sky = new Sky(r, this.scene); this.sim = new BoatSim(); this.sim.sheet = this.sim.jib = .6; this.sim.jibSet = this.sim.jibK = 1;
-    this.sun = new THREE.DirectionalLight(0xffffff, 4); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); const s = this.sun.shadow.camera; s.left = s.bottom = -7; s.right = s.top = 7; s.near = 1; s.far = 60; this.sun.shadow.normalBias = .02; this.sun.shadow.bias = -.0004; this.scene.add(this.sun, this.sun.target);
+    this.sun = new THREE.DirectionalLight(0xffffff, 4); this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(RenderScale.mobile() ? 1024 : 2048); const s = this.sun.shadow.camera; s.left = s.bottom = -7; s.right = s.top = 7; s.near = 1; s.far = 60; this.sun.shadow.normalBias = .02; this.sun.shadow.bias = -.0004; this.scene.add(this.sun, this.sun.target);
     this.scene.fog = new THREE.FogExp2(0xffffff, .0001);
     this.boat = new BoatModel(this.scene); this.me = this.boat.me; this.land = { update() { }, scene: new THREE.Group() };
     this.water = new Water(r, this.scene, this.sky); this.spray = new Spray(this.scene);
-    this.comp = new THREE.EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); this.comp.addPass(new THREE.RenderPass(this.scene, this.cam)); this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), .26, .55, 2.4); this.comp.addPass(this.bloom); this.comp.addPass(new THREE.OutputPass());
+    this.comp = new THREE.EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: RenderScale.mobile() ? 2 : 4 }));
+    this.comp.addPass(new THREE.RenderPass(this.scene, this.cam));
+    if (!RenderScale.mobile()) {
+      this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), .26, .55, 2.4);
+      this.comp.addPass(this.bloom);
+    }
+    this.comp.addPass(new THREE.OutputPass());
     this.t = 40; this.last = 0; this.keys = {}; this.look = { y: 0, p: LOOK, ty: 0, tp: LOOK }; this.auto = true; this.fly = { p: new THREE.Vector3(), v: new THREE.Vector3(), y: 0, q: 0, ty: 0, tq: 0 };
     this.talk = new Talk(this); this.orb = { y: .75, p: .15, d: 15 }; this.view = 'orb'; this.side = -1; this.looked = 0; this.fov = FOV; this.hist = []; this.log = []; this.track = []; this.histT = 0; this.les = 0; this.windK = 2; this.sound = true; this.paused = true; this.snap = true;
     this.main = new Line(this, 1, [0x2a62b8, '#2d62ad']); this.jibR = new Line(this, -1, [0xc0342c, '#b8322c']);
-    this.q = Math.min(devicePixelRatio || 1, 2); this.quality = new RenderScale(this.q); this.helm = 'me'; this.dining = new Dining(this.boat); this.dining.inWay = () => this.onboard.inWay(this.dining.galley.dt); this.swap = new Swap(this); this.onboard = new Onboard(this); this.watch = this.boat.crew.watch = new Watch(); this.lookout = new Lookout();
+    this.q = RenderScale.start(); this.quality = new RenderScale(RenderScale.limit()); this.helm = 'me'; this.dining = new Dining(this.boat); this.dining.inWay = () => this.onboard.inWay(this.dining.galley.dt); this.swap = new Swap(this); this.onboard = new Onboard(this); this.watch = this.boat.crew.watch = new Watch(); this.lookout = new Lookout();
     this.eye = new THREE.Vector3(); this.cq = new THREE.Quaternion(); this.lockPsi = 0;
     this.lantern = new THREE.PointLight(0xffb669, 0, 7, 1.6); this.lantern.position.set(0, 2.35, 1.35); this.boat.g.add(this.lantern);
     this.dressed = {}; this.marks(); this.stars(); this.flakes(); this.input(cv); this.day = new Day(this); this.nature = new Nature(this); this.chat = new Chat(this);
@@ -59,14 +65,30 @@ class Trip extends Game {
     const F = this.frameF; if (!F || !TV.near(F)) return .75; const p = F.xz(TVER.lon - 6 / TVER.kx, TVER.lat - 150 / TVER.ky), dx = this.sim.x - p[0], dz = this.sim.z - p[1]; return Math.hypot(dx, dz) < 480 ? Math.atan2(dx, dz) + this.sim.psi + .2 : .75;
   }
   input(c) {
-    const P = new Map(); let gap = 0, way = 0;
-    c.addEventListener('pointerdown', e => { way = 0; P.set(e.pointerId, [e.clientX, e.clientY]); c.setPointerCapture(e.pointerId); gap = 0; });
+    const P = new Map();
+    const gap = () => {
+      const [a, b] = P.values();
+      return Math.max(16, Math.hypot(a.x - b.x, a.y - b.y));
+    };
+    c.addEventListener('pointerdown', e => {
+      P.set(e.pointerId, { x: e.clientX, y: e.clientY, distance: 0 });
+      c.setPointerCapture(e.pointerId);
+      // После жеста двумя пальцами не нажимаем на предметы в каюте.
+      if (P.size > 1) for (const point of P.values()) point.distance = Infinity;
+    });
     c.addEventListener('pointermove', e => {
-      const d = P.get(e.pointerId); if (!d) return; const x = e.clientX - d[0], y = e.clientY - d[1]; d[0] = e.clientX; d[1] = e.clientY; way += Math.hypot(x, y);
-      if (P.size > 1) { const [a, b] = [...P.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) this.near(gap / g); gap = g; return; }
+      const d = P.get(e.pointerId); if (!d) return;
+      const before = P.size === 2 ? gap() : 0;
+      const x = e.clientX - d.x, y = e.clientY - d.y;
+      d.x = e.clientX; d.y = e.clientY; d.distance += Math.hypot(x, y);
+      if (P.size > 1) { if (before) this.near(before / gap()); return; }
       if (this.eyes === 'helm') { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, DOWN, 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else { this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); }
     });
-    for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, e => { P.delete(e.pointerId); gap = 0; if (n === 'pointerup' && way < 6 && this.view === 'cabin') this.onboard.hit(e.clientX, e.clientY); });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(n, e => {
+      const d = P.get(e.pointerId); P.delete(e.pointerId);
+      if (n === 'pointerup' && d && d.distance < 6 && this.view === 'cabin') this.onboard.hit(e.clientX, e.clientY);
+    });
+    addEventListener('blur', () => { P.clear(); this.keys = {}; });
     for (const n of ['keydown', 'keyup']) addEventListener(n, e => { if (this.view === 'cabin' || n === 'keyup') this.keys[e.code] = n === 'keydown'; });      // по каюте можно пройтись
     c.addEventListener('wheel', e => { e.preventDefault(); this.near(1 + e.deltaY * .001); }, { passive: false });
   }
@@ -80,19 +102,37 @@ class Trip extends Game {
     const code = wx?.code ?? 0, fog = code === 45 || code === 48, wet = code >= 51, heavy = [65, 67, 75, 82, 86].includes(code); this.fogD = fog ? .0016 : heavy ? .00065 : wet ? .00036 : .00006;
     this.scene.fog.density = this.fogD; this.scene.fog.color.setRGB(L.hor[0] * .92, L.hor[1] * .92, L.hor[2] * .95); this.water.u.uFog.value = this.fogD * .9;
     this.dark = L.dark; this.lantern.intensity = 5.5 * L.dark; this.navs.visible = L.dark > .2; this.star.material.opacity = smooth(-6, -14, sun.el) * (1 - L.grey * .95); this.star.visible = this.star.material.opacity > .02;
-    this.shore?.night(smooth(-1, -5, sun.el)); this.fall = !wet ? null : (code >= 71 && code <= 77) || code === 85 || code === 86 || (wx.temp < .5) ? 'snow' : 'rain'; this.fallK = heavy ? 1 : [51, 61, 71, 77, 80, 85].includes(code) ? .35 : .65;
-    this.dress(wx?.temp);
+    this.shore?.night(smooth(-1, -5, sun.el)); this.fallK = heavy ? 1 : [51, 61, 71, 77, 80, 85].includes(code) ? .35 : .65;
+    this.dress(wx);
     Wind.target = Wind.base = clamp(wx ? wx.ws : 3, .3, 20); setSea(Wind.base * (now.river ? .58 : 1));   // на реке волне негде разогнаться
     const kn = Wind.base * KN; this.sim.reef = kn > 31 ? 2 : kn > 23 ? 1 : 0;
   }
-  // Одежда по температуре. Зимние модели появятся позже: им достаточно лежать рядом
-  // и называться SAILOR_COLD и PLAYER_COLD, тогда ниже 10 градусов наденем их.
-  dress(temp) {
-    const cold = temp != null && temp < (this.cold ? 12 : 10); this.cold = cold; if (this.fall === 'rain') this.wet = Date.now(); const wet = Date.now() - (this.wet || 0) < 12e5;      // дождевик снимают минут через двадцать после дождя
-    // Пока модель едет, люди могли поменяться местами: кто где, смотрим в cast, когда она приехала.
-    for (const [name, id] of [['crew', 'SAILOR'], ['me', 'PLAYER']]) {
-      const who = this.boat.cast[name], want = wet && WARDROBE[id + '_RAIN'] ? id + '_RAIN' : cold && WARDROBE[id + '_COLD'] ? id + '_COLD' : id; if (who.outfit === want || who.loading === want) continue; who.loading = want;
-      this.dressed[name] = loadScript(WARDROBE[want]).then(async () => { while (this.swap.busy || this.dining.active) await new Promise(r => setTimeout(r, 500)); const who = this.boat.cast[name]; if (who.loading !== want || !self[want]) return; if (who.man) { who.g.remove(who.man.root); who.man.root.traverse(o => { o.geometry?.dispose(); }); who.man = null; } who.wear(want); who.outfit = want; delete scripts[WARDROBE[want]]; this.water.mats = null; if (who === this.me) this.me.hid = null; }).catch(() => { this.boat.cast[name].loading = null; });
+  dress(wx) {
+    const pick = outfitFor(wx, this.cold, this.wet);
+    this.cold = pick.cold; this.wet = pick.wet; this.fall = pick.fall;
+    // Пока модель едет, люди могли поменяться местами. Ищем их через cast и после загрузки.
+    for (const name of ['crew', 'me']) {
+      const who = this.boat.cast[name], want = pick[name];
+      if (who.outfit === want) { who.loading = null; continue; } // прогноз вернулся к прежнему
+      if (who.loading === want) continue;
+      who.loading = want;
+      const url = WARDROBE[want], pending = loadScript(url);
+      this.dressed[name] = pending.then(async () => {
+        while (this.boat.cast[name].loading === want && (this.swap.busy || this.dining.active)) await new Promise(r => setTimeout(r, 500));
+        if (scripts[url] !== pending) return;
+        const person = this.boat.cast[name];
+        delete scripts[url];
+        if (person.loading !== want) { self[want] = null; return; }
+        person.loading = null;
+        if (!self[want]) return;
+        if (person.man) { person.g.remove(person.man.root); person.man.dispose(); person.man = null; }
+        person.wear(want); person.outfit = want; this.water.mats = null;
+        if (person === this.me) this.me.hid = null;
+      }).catch(e => {
+        const person = this.boat.cast[name];
+        if (person.loading === want) person.loading = null;
+        console.warn(e);
+      });
     }
   }
   marks() {
@@ -105,7 +145,7 @@ class Trip extends Game {
     this.star = new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); this.star.renderOrder = 950; this.star.layers.set(1); this.star.frustumCulled = false; this.scene.add(this.star);
   }
   flakes() {
-    const N = this.fallN = 5000, r = rng(3), P = new Float32Array(N * 6), A = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const p = [r(), r(), r()]; P.set(p, i * 6); P.set(p, i * 6 + 3); A[i * 2 + 1] = 1; }
+    const N = this.fallN = RenderScale.mobile() ? 2600 : 5000, r = rng(3), P = new Float32Array(N * 6), A = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const p = [r(), r(), r()]; P.set(p, i * 6); P.set(p, i * 6 + 3); A[i * 2 + 1] = 1; }
     const mk = snow => { const g = new THREE.BufferGeometry(), M = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.fallU || (this.fallU = { uT: { value: 0 }, uV: { value: new THREE.Vector3() }, uC: { value: new THREE.Color() }, uPx: { value: 1 } }), vertexShader: `attribute float aE;uniform float uT,uPx;uniform vec3 uV;varying float vA;void main(){vec3 v=uV${snow ? '+vec3(.5*sin(uT*.9+position.x*40.),0.,.5*cos(uT*.7+position.z*40.))' : ''};vec3 B=vec3(46.,26.,46.);vec3 p=mod(position*B+uV*uT-cameraPosition+B*.5,B)-B*.5;${snow ? '' : 'p-=normalize(uV)*aE*.55;'}vec4 q=viewMatrix*vec4(p+cameraPosition,1.);vA=smoothstep(23.,8.,length(p))*smoothstep(.4,2.,-q.z);gl_Position=projectionMatrix*q;gl_PointSize=uPx*clamp(.055/-q.z,.0012,.02);}`, fragmentShader: `uniform vec3 uC;varying float vA;void main(){${snow ? 'float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(uC,vA*smoothstep(.5,.15,d)*.9);' : 'gl_FragColor=vec4(uC,vA*.30);'}}` }); g.setAttribute('position', new THREE.BufferAttribute(snow ? P.filter((_, i) => i % 6 < 3) : P, 3)); if (!snow) g.setAttribute('aE', new THREE.BufferAttribute(A, 1)); const o = snow ? new THREE.Points(g, M) : new THREE.LineSegments(g, M); o.frustumCulled = false; o.visible = false; o.layers.set(1); o.renderOrder = 960; this.scene.add(o); return o; };
     this.snowP = mk(true); this.rainP = mk(false);
   }
@@ -115,10 +155,41 @@ class Trip extends Game {
   track3() {
     const V = this.voy, a = V.state, go = V.now(a), k = clamp((Date.now() - a.t) / 1e3, 0, 180), d = (go.course - go.base) * RAD, v = go.v; return { s: a.s + v * k * Math.cos(d), y: VOY.keep(V.route.room(a.s), a.y + v * k * Math.sin(d)), go };
   }
+  // Возврат с карты или из фона. Пока яхта в пределах уже построенного
+  // берега, достаточно перенести её в текущее место и обновить погоду.
+  reuseShore(c) {
+    if (!this.shore || !this.frameF) return false;
+    const { wx, river } = c.go, { look } = this.shore;
+    const open = !river, snowy = wx?.snow > .02, bare = wx?.temp < 6;
+    if (look.open !== open || (look.snow > .02) !== snowy || (look.temp < 6) !== bare) return false;
+    const p = this.voy.route.place(c.s, c.y), [x, z] = this.frameF.xz(...p);
+    const wind = wx?.wd ?? (c.go.base + 140) % 360;
+    if (Math.max(Math.abs(x), Math.abs(z)) > SIZE / 2 - 420 || Math.abs(VOY.wrap(wind - this.frameW)) > 14) return false;
+    this.pos = p; this.sim.x = x; this.sim.z = z; this.heading(c); this.weather(c.go);
+    this.snap = true; this.orbPsi = this.sim.psi; this.wxT = this.sinceHeading = 0;
+    return true;
+  }
   async enter() {                          // сел на борт: строим берег вокруг нынешнего места
     // Простые фигуры из игры на сайте не показываем: пока едут настоящие модели, держим заставку. Не доехали за минуту, палуба пока пустая.
     for (const p of [this.boat.crew, this.me]) if (!p.man) for (const o of p.g.children) if (o !== p.cig) o.visible = false;
-    if (!this.mapBase) this.chart(); const c = this.track3(), limit = new Promise(r => setTimeout(r, 6e4)); this.dress(c.go.wx?.temp); await Promise.race([document.fonts.load('700 40px Golos', 'ТверьAa'), new Promise(r => setTimeout(r, 4000))]).catch(() => 0); await this.rebuild(c, true); await Promise.race([Promise.all([this.dressed.crew, this.dressed.me]), limit]); if (!document.body.classList.contains('aboard')) return; this.paused = false; this.size(); this.last = 0; this.r.setAnimationLoop(n => this.frame(n));
+    if (!this.mapBase) this.chart();
+    const c = this.track3(), started = performance.now();
+    if (!this.reuseShore(c)) {
+      this.dress(c.go.wx);
+      await Promise.race([document.fonts.load('700 40px Golos', 'ТверьAa'), new Promise(r => setTimeout(r, 4000))]).catch(() => 0);
+      await this.rebuild(c, true);
+    }
+    // В паузе смена вахты и обед стоят. Если люди уже на борту,
+    // даём им закончить движение после входа и только тогда переодеться.
+    const missing = ['crew', 'me'].filter(name => !this.boat.cast[name].man);
+    if (missing.length) {
+      let timer;
+      const limit = new Promise(r => { timer = setTimeout(r, Math.max(0, 6e4 - (performance.now() - started))); });
+      await Promise.race([Promise.all(missing.map(name => this.dressed[name])), limit]);
+      clearTimeout(timer);
+    }
+    if (!document.body.classList.contains('aboard')) return;
+    this.paused = false; this.size(); this.last = 0; this.r.setAnimationLoop(n => this.frame(n));
   }
   leave() { this.paused = true; this.chat.step(); this.r.setAnimationLoop(null); this.hear(); this.ac?.suspend(); }
   async rebuild(c, first) {
@@ -141,8 +212,8 @@ class Trip extends Game {
     if (this.hold || this.paused || !this.shore) return; this.hold = true; const v = document.getElementById('veil'); v.style.transition = 'none'; v.classList.add('on');
     try {
       await ready; for (let i = 0; this.busy && i < 100; i++) await new Promise(r => setTimeout(r, 100)); if (this.paused) return;
-      const c = this.track3(), q = this.frameF.xz(...this.voy.route.place(c.s, c.y));
-      if (Math.max(Math.abs(q[0]), Math.abs(q[1])) > SIZE / 2 - 420 || c.go.wx && Math.abs(VOY.wrap(c.go.wx.wd - this.frameW)) > 14) await this.rebuild(c, true); else { this.sim.x = q[0]; this.sim.z = q[1]; this.heading(c); this.weather(c.go); this.wxT = 0; }
+      const c = this.track3();
+      if (!this.reuseShore(c)) await this.rebuild(c, true);
       if (this.dining.active) this.dining.reset(); for (let i = 0; i < 80; i++) { this.control(.05); this.advance(.05); } this.orbPsi = this.sim.psi; this.snap = true;
     } catch (e) { console.warn(e); } finally { this.last = 0; this.hold = false; v.style.transition = ''; v.classList.remove('on'); }
   }
@@ -188,7 +259,14 @@ class Trip extends Game {
   camera(dt) {
     this.day.after(dt); super.camera(dt); const C = this.cam; if (this.view === 'cabin') { if (this.day.asleep) this.boat.crew.g.visible = true; return; }
     // Ближняя граница кадра: чем она дальше, тем точнее глубина вдали. При 9 см дома за километр мерцали.
-    const hand = this.eyes === 'sheets' ? this.boat.crew.act || this.boat.crew.near > .02 || this.boat.crew.tug.on || this.dining.galley.on : this.eyes === 'helm' ? this.me.act || this.me.near > .02 || this.me.tug.on : false; C.near = this.view === 'orb' ? 1.2 : hand ? C.near : Math.max(C.near, .14); C.updateProjectionMatrix();
+    if (this.view === 'orb') C.near = 1.2;
+    else if (this.eyes) {
+      const crew = this.eyes === 'sheets', actor = crew ? this.boat.crew : this.me;
+      const close = actor.act || actor.tug.on || (crew && this.dining.galley.on)
+        ? 1 : smooth(0, .18, actor.near || 0);
+      C.near = lerp(.14, C.near, close);
+    }
+    C.updateProjectionMatrix();
     if (this.eyes === 'helm' && this.me.teeth) this.me.cig.visible = false;      // сигарета в зубах: себе под нос не смотрим
     if (this.view !== 'orb') return;
     const g = bed(C.position.x, C.position.z) + 1.6; if (g > C.position.y) { C.position.y = g; C.lookAt(this.sim.x, this.sim.y + 2.7, this.sim.z); C.updateMatrixWorld(true); }
@@ -205,6 +283,5 @@ class Trip extends Game {
   }
 }
 // Модели людей и голоса грузятся отдельно, чтобы вид открылся быстрее.
-const WARDROBE = { SAILOR: 'js/game/sailor-model.js', PLAYER: 'js/game/player-model.js', SAILOR_COLD: 'js/game/sailor-cold.js', PLAYER_COLD: 'js/game/player-cold.js', SAILOR_RAIN: 'js/game/sailor-rain.js', PLAYER_RAIN: 'js/game/player-rain.js' };
 const scripts = {};
-function loadScript(u) { return scripts[u] || (scripts[u] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5msobo'; s.onload = ok; s.onerror = () => { delete scripts[u]; no(new Error(u)); }; document.head.append(s); })); }
+function loadScript(u) { return scripts[u] || (scripts[u] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + version; s.onload = ok; s.onerror = () => { delete scripts[u]; no(new Error(u)); }; document.head.append(s); })); }

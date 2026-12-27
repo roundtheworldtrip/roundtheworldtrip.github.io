@@ -37,7 +37,7 @@ class Skipper extends Person {
     const c = this.edge || (this.edge = new THREE.Vector3()), side = Math.sign(this.g.position.x) || 1;
     c.set(0, 0, .10).applyQuaternion(q).add(w).applyMatrix4(this.g.matrix);
     const level = 1 - smooth(.05, .15, Math.abs(c.y - TBL.y)), along = 1 - smooth(.31, .40, Math.abs(c.z - TBL.z));
-    const push = Math.max(0, .29 - c.x * side) * level * along * f;
+    const push = Math.max(0, .312 - c.x * side) * level * along * f;
     if (push) w.add(c.set(side * push, 0, 0).transformDirection(this.gi).multiplyScalar(push));
   }
   // Ладонь держится за одно место обода и едут они вместе. Уехала далеко — рука перехватывает обод с другой стороны, вторая в это время держит.
@@ -172,10 +172,10 @@ class Skipper extends Person {
       const leanRate = clamp(Math.max(...this.gap)+.02,-.06,.2)*14;
       this.bend = clamp(this.bend+leanRate*Math.min(dt,.05),0,.45)*Math.exp(-4.2*k*dt);
     }
-    const around = S(.03, .4, sk), lower = S(.62, 1, sk);
-    const trail = S(.30, .85, sk), stride = S(.15, .46, sk) * (1 - S(.53, .84, sk));
-    g.position.set(lerp(G.side * (man ? .02 : .13), bench * .47, around) + SD.x * side,
-      lerp(man ? 1.12 : 1.10, man ? .665 : .70, lower) + .088 * stride,
+    const around = S(0, .35, sk), lower = S(.59, .98, sk);
+    const trail = S(.30, .94, sk), stride = S(.15, .46, sk) * (1 - S(.53, .84, sk));
+    g.position.set(lerp(G.side * (man ? .02 : .13), bench * (.47 + .144 * stride), around) + SD.x * side,
+      lerp(man ? 1.12 : 1.10, man ? SIT.hip : .70, lower) + .088 * stride,
       lerp(2.84 - nz - (man ? .12 * k : .12) * reach, 1.84, trail) + SD.z * side);
     g.rotation.set(0, this.F + Math.PI + SD.yaw * side, 0);
     if (!this.acts && man && Acts.load()) { this.acts = new Acts(); this.life.real = true; this.gu = [{ g: 0, up: false }, { g: 0, up: false }]; }
@@ -248,7 +248,7 @@ class Skipper extends Person {
         R.addScaledVector(x, s * .05 * rim.up); R.z -= .031 * rim.up;
         q.slerp(P.lap[s < 0 ? 0 : 1],lap);
         this.grip(w,R,q,s,.015);
-        w.lerp(y.set(s * .192, .105, .276), lap); w.lerp(y.set(s * .218, .156, .17), lap * cross);   // встаёт и садится: руки прижаты, чтобы не зацепить столик
+        w.lerp(y.set(s * .168, .083, .138), lap); w.lerp(y.set(s * .185, .156, .142), lap * cross);   // встаёт и садится: руки прижаты, чтобы не зацепить столик
        
         let f = (1 - lap) * (1 - .75 * rim.up);
         if (pull > 0) { q.slerp(P.e.setFromEuler(h.rotation.set(-.1, -s * .3, 0)), pull); this.grip(y, z.copy(ln.H).applyMatrix4(this.gi), q, s, .012); w.lerp(y, pull); f = Math.max(f, pull); }
@@ -256,7 +256,7 @@ class Skipper extends Person {
         const gs = (s < 0 ? wag : wagL) * (1 - pull), up = 1 - (1 - gs) * (1 - hold); if (up > 0) {
           const Q = P.u, U = P.g, of = hold / (hold + gs * (1 - hold)), via = 4*up*(1-up)*k, hv = pl && (s < 0 ? pl.r : pl.l);
           if (pl) { Q.slerpQuaternions(q, s < 0 ? pl.rq : pl.lq, .9); U.set(s * lerp(.25, .27, k) + hv.x * .75, Math.max(lerp(.20, .31, k), lerp(.16, .19, k) + hv.y * .74), lerp(.30, .22, k) + hv.z); } else { Q.copy(P.talk[0]); U.set(s * .27, .29 + .035 * k + .035 * life.gv + .05 * life.e, .34); }
-          if (hold > 0) { const E = P.e; if (s < 0) { E.setFromEuler(h.rotation.set(-th, .43 + .82 * carry, 0)); this.grip(y, z.set(0, MUG.hold, 0).applyMatrix4(m.matrix).applyMatrix4(this.gi), E, s, .005); } else { E.copy(P.smoke); this.lips(y, .004, .002, .010).sub(z.copy(P.held).applyQuaternion(E)); y.z += PUFF.gap; } Q.slerp(E, of); U.lerp(y, of); }
+          if (hold > 0) { const E = P.e; if (s < 0) { E.setFromEuler(h.rotation.set(-th, .43 + .82 * carry, 0)); this.grip(y, z.set(0, MUG.hold, 0).applyMatrix4(m.matrix).applyMatrix4(this.gi), E, s, this.cup ? .031 : .005); } else { E.copy(P.smoke); this.lips(y, .004, .002, .010).sub(z.copy(P.held).applyQuaternion(E)); y.z += PUFF.gap; } Q.slerp(E, of); U.lerp(y, of); }
           // Единая дуга вокруг края стола. Кисть не останавливается
           // в промежуточной позе и не разгоняется повторно к бокалу.
           q.slerp(Q,up);
@@ -275,10 +275,16 @@ class Skipper extends Person {
         const contact = glass ? V[9].set(0, MUG.hold, 0).applyMatrix4(m.matrix).applyMatrix4(this.gi) : R;
         const grip = glass ? S(.72,1,hold) : 1-S(0,.56,Math.max(up,lap,pull));
         const pole = V[4].set(s * lerp(.75, .47, lap), -1, -.36); if (s > 0 && drag > 0) pole.lerp(V[3].set(...PUFF.elbow), drag);
+        if (s < 0 && arm > 0) {
+          // Кружка у противоположного края стола. Поднимаем локоть
+          // до того, как запястье пройдёт над столешницей.
+          const out = k * S(0, .60, arm) * (1 - .8 * carry);      // у губ локоть снова опускается
+          pole.x -= 1.15 * out; pole.y += 1.49 * out;
+        }
         const tg = tug.on && tug.hand(a, w, q); if (tg) { this.swing(a, A, w, pole, q, tg.at, tg.grip, dt); this.gap[s < 0 ? 0 : 1] = a.gap - .06; h.position.copy(w); h.quaternion.copy(q); tug.after(a); continue; }
-        const eh = ea && ea.hand(a, w, q, contact, grip);
+        const eh = ea && ea.hand(a, w, q, contact, grip, pole);
         this.swing(a, A, w, pole, q, eh ? eh.at : contact, eh ? eh.grip : grip, dt); this.gap[s < 0 ? 0 : 1] = a.gap; h.position.copy(w); h.quaternion.copy(q);
-        const cig = s > 0 && this.lit > .5 && !teeth; this.fingers(a.k, cig || s > 0 && drag > 0 ? PUFF.fingers : [.22, .25, .30, .34, .10], cig ? [.62, .70, 1.0, 1.05, .45] : [.92, .98, 1.02, 1.05, .45], f);
+        const cig = s > 0 && this.lit > .5 && !teeth; this.fingers(a.k, cig || s > 0 && drag > 0 ? PUFF.fingers : [.22, .25, .30, .34, .10], cig ? [.62, .70, 1.0, 1.05, .45] : glass && this.cup ? [.72, .76, .80, .82, .45] : [.92, .98, 1.02, 1.05, .45], f);
         if (cig) this.cigaretteGrip(a, q);
         if (eh) ea.after(a, w, q, dt);
         continue;
@@ -298,12 +304,25 @@ class Skipper extends Person {
       const outer = l.s === -bench, y = man ? .322 : .30;
       const F = V[11].set(-l.s * .116 + side * .106, y, 2.64 + l.s * .035);
       if (outer) {
-        this.stepFoot(F, sk, .01, .34, bench * .47, y + .346, 2.39, .14);
-        this.stepFoot(F, sk, .61, .98, bench * .197, y, 1.68, .14);
+        // Поднимаем ботинок до переноса через кромку. Ступаем на
+        // скамью за ободом, переставляем ногу и спускаемся в проход.
+        this.stepFoot(F, sk, .01, .145, bench * .205, y + .37, 2.815, .047);
+        this.stepFoot(F, sk, .11, .26, bench * .472, y + .36, 2.674, .036);
+        this.stepFoot(F, sk, .31, .48, bench * .475, y + .36, 2.138, .042);
+        this.stepFoot(F, sk, .55, .69, bench * .185, y + .372, 2.084, .047);
+        this.stepFoot(F, sk, .67, .81, bench * .201, y, 2.076, .025);
+        this.stepFoot(F, sk, .81, .985, bench * .197, y, 1.68, .022);
       } else {
-        this.stepFoot(F, sk, .34, .61, bench * .204, y, 1.95, .09);
+        this.stepFoot(F, sk, .32, .48, bench * .108, y, 2.48, .052);
+        this.stepFoot(F, sk, .48, .68, bench * .143, y, 2.048, .049);
+        this.stepFoot(F, sk, .83, 1, bench * .204, y, 1.95, .03);
       }
-      this.plant(l, F, l.s * .13, .14);
+      // Внутреннее колено обходит обод, наружное смотрит в корму,
+      // пока ступня не опустится ниже края столешницы.
+      const bend = outer
+        ? 1.23 * S(.005, .102, sk) * (1 - S(.24, .38, sk)) - 2.5 * S(.53, .68, sk) * (1 - S(.78, .97, sk))
+        : .45 * S(.32, .43, sk) * (1 - S(.50, .62, sk));
+      this.plant(l, F, l.s * .13, .14 + bend);
     }
   }
 }

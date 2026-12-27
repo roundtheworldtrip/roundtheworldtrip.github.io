@@ -246,3 +246,123 @@ ul{list-style:none;padding:0;margin-top:26px;display:grid;grid-template-columns:
 }
 #bar:has(#more:not([hidden])){z-index:3}
 @media(min-width:1001px) and (min-height:561px) and (max-height:640px){#bar button{height:33px}#bar{gap:3px}}
+
+/* Сенсорное управление. Приборы, кнопки и подсказки занимают отдельные
+   ячейки, а жесты в центре экрана передаются камере. */
+#controls #touchControls,#bar #bHelp .pause{display:none}
+@media(pointer:coarse){
+  html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+  #start{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #controls #touchControls{display:grid;grid-template-columns:1fr;font-size:14px}
+  #controls #keyControls,#bar #bHelp svg:first-child{display:none}
+  #bar #bHelp .pause{display:block;stroke-width:3}
+  #controls summary,#places button,#go,#learn,#quay{min-height:44px}
+  #hud{
+    inset:calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
+    display:grid;max-width:500px;margin-inline:auto;row-gap:5px;align-items:center;
+    grid-template-columns:repeat(7,minmax(0,1fr));
+    grid-template-rows:auto auto minmax(0,1fr) auto auto auto auto;
+    grid-template-areas:
+      "tips tips tips tips tips tips tips"
+      "chart depth depth dial speed speed hold"
+      "sea sea sea sea sea sea sea"
+      "crew crew crew crew crew crew crew"
+      "views views views views views views extra"
+      "pads pads pads pads pads pads pads"
+      "helm helm helm helm helm helm helm";
+  }
+  #hud #left,#hud #bar{display:contents}
+  #hud #fade,#hud #chip{position:fixed}
+  #hud:not([hidden]) :is(#task,#bShow,#nav,#sonar,#wind,#mate,#pads,#flypad,#rud,#below,#reply,#say,#map,#warn){
+    position:static;inset:auto;transform:none;
+  }
+  #hud #task{grid-area:tips;display:grid;grid-template-columns:1fr 44px;align-items:start;gap:0 6px;width:100%;max-height:min(23vh,190px);padding:8px 6px 6px 12px;overflow:auto;pointer-events:auto;touch-action:pan-y;overscroll-behavior:contain}
+  #hud #task>:not(#bHide){grid-column:1}
+  #hud #task #dots{margin-right:0}
+  #hud #task h2{margin:4px 0;font-size:17px}
+  #hud #task p{font-size:14px}
+  #hud #bHide{grid-area:1/2/6/3;position:sticky;inset:0 auto auto;width:44px;height:44px;background:#0d2a3e}
+  #hud #bShow{grid-area:tips;width:44px;height:44px}
+  #hud .acts{margin:0;gap:4px 14px}
+  #hud .acts button{min-height:40px}
+  #hud #bMap{grid-area:chart;justify-self:start}
+  #hud #bLock{grid-area:hold;justify-self:end}
+  #hud #sonar{grid-area:depth}
+  #hud #nav{grid-area:speed}
+  #hud :is(#sonar,#nav){width:calc(100% - 6px);justify-self:center;padding:5px 4px}
+  #hud .row span{display:none}
+  #hud .row{justify-content:center;white-space:nowrap}
+  #hud .row b{font-size:12px}
+  #hud .row i{font-size:clamp(16px,4.7vw,21px)}
+  #hud :is(#echo,#log){margin-top:3px;height:24px}
+  #hud #wind{grid-area:dial;justify-self:center;width:min(100%,72px);padding:0}
+  #hud #dial{display:block;width:100%;height:auto}
+  #hud #views{grid-area:views;display:flex;flex-flow:row;justify-content:space-evenly}
+  #hud #extra{grid-area:extra;width:100%;display:grid;justify-items:end}
+  #hud #bar button{width:min(100%,54px);height:44px;padding:0}
+  #hud #views button{width:calc(100% / 6)}
+  #hud #more{inset:auto 0 calc(100% + 5px) auto;width:min(600%,324px);justify-content:flex-end;box-shadow:0 2px 14px #02172780}
+  #hud #more button{flex:1}
+  #hud #mate{grid-area:crew;width:100%;flex-flow:row;gap:4px;justify-content:center}
+  #hud #mate button{flex:1;max-width:54px;height:44px;padding:0}
+  #hud :is(#reply,#say,#warn,#map){grid-area:sea;justify-self:center;max-width:100%}
+  #hud :is(#say,#reply){align-self:end;max-width:min(100%,440px);padding:7px 11px;font-size:14px}
+  #hud #map{height:100%;width:100%;max-height:380px;object-fit:contain;background:none;box-shadow:none}
+  #hud #warn{z-index:3;font-size:13px;width:max-content;padding:6px;gap:6px}
+  #hud #free{min-height:44px}
+  #hud :is(#pads,#flypad){grid-area:pads;gap:4px}
+  #hud :is(#pads,#flypad) button{padding:0;height:44px;line-height:1.13;font-size:clamp(11px,3.3vw,14px)}
+  #hud #flypad button{font-size:clamp(10px,2.9vw,13px)}
+  #hud button:active{background:#28506c}
+  #hud #rud{grid-area:helm;justify-self:center;width:min(88%,320px);background:var(--navy);padding:0 22px 0 12px;border-radius:12px}
+  #hud .sl{height:44px}
+  #hud .sl:before{inset:20px 0}
+  #hud .sl .mid{top:15px}
+  #hud .sl u{top:10px;width:24px;height:24px;margin-left:-12px}
+  #hud.cabin #below{grid-area:tips;justify-self:center}
+  #hud.cabin #below button{min-height:44px}
+  #hud.cabin #bMap{grid-area:tips}
+}
+@media(pointer:coarse) and (max-width:519px){
+  #hud:has(#more:not([hidden])) #mate{visibility:hidden}
+  #hud.cabin #below{justify-self:end}
+}
+@media(pointer:coarse) and (min-width:520px){
+  #hud{
+    max-width:900px;
+    grid-template-columns:repeat(14,minmax(0,1fr));
+    grid-template-rows:auto minmax(0,1fr) auto auto;
+    grid-template-areas:
+      "tips tips tips tips tips tips tips chart depth depth dial speed speed hold"
+      "sea sea sea sea sea sea sea sea sea sea sea sea sea sea"
+      "crew crew crew crew crew crew crew views views views views views views extra"
+      "pads pads pads pads pads pads pads helm helm helm helm helm helm helm";
+  }
+  #hud #task{max-height:min(32vh,200px)}
+  #hud #mate{justify-content:flex-start;padding-right:6px}
+  #hud #bMap{justify-self:center;width:calc(100% - 4px)}
+  #hud.cabin #bMap{grid-area:chart}
+  #hud.cabin #flypad{grid-column:1/-1;width:min(100%,500px);justify-self:center}
+  #hud #rud{width:90%}
+  #hud #pads button{font-size:clamp(11px,1.8vw,14px)}
+  #hud #flypad button{font-size:clamp(10px,1.5vw,13px)}
+  #hud :is(#nav,#sonar){width:calc(100% - 8px)}
+}
+@media(pointer:coarse) and (max-height:500px){
+  #hud #task{max-height:29vh;padding-block:8px}
+  #hud #task p,#hud #reply,#hud #say{font-size:13px}
+  #hud #task h2{font-size:15px}
+}
+@media(pointer:coarse) and (max-width:749px) and (min-width:520px){
+  #hud #pads button{font-size:11px}
+  #hud #flypad button{font-size:10px}
+  #hud #flypad{gap:1px}
+  #hud .row i{font-size:16px}
+  #hud .row b{font-size:11px}
+}
+@media(pointer:coarse) and (max-width:519px) and (max-height:500px){
+  #hud #task{max-height:18vh}
+  #hud #bShow{height:36px}
+  #hud #reply div{display:none}
+  #hud #reply{font-size:12px;padding:4px 7px}
+}
