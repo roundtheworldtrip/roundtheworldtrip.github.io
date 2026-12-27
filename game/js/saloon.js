@@ -113,7 +113,7 @@ class Saloon {
     for(const side of [-1,1]) {
       const x = t=>side*t;
       for(let i=0;i<12;i++) {
-        const u=(i+.5)*.060, end=i<4?.48:.93;
+        const u=(i+.5)*.060, end=i<4?.41:.93;
         const batten=this.box(.061,.026,end+1.24,x(u),top(u), (end-1.24)/2, m.panel);
         batten.rotation.z=-.4*x(u);
         this.box(.003,.004,end+1.24,x(u-.03),top(u-.03)-.014,(end-1.24)/2,m.hull);
@@ -153,9 +153,9 @@ class Saloon {
       for(const z of [-1.065,-.596,.023,.82])
         this.box(.052,.65,.031,x(.996),.42,z,m.dark);
     }
-    this.box(.485,.076,.073,0,1.274,.47,m.wood);
+    this.box(.485,.076,.073,0,1.274,.40,m.wood);
     for(const s of [-1,1]) {
-      this.box(.054,.055,.50,s*.247,1.287,.683,m.light);
+      this.box(.054,.055,.57,s*.247,1.287,.648,m.light);
       this.box(.446,.042,.971,s*.487,1.277,.44,m.panel);
     }
     this.box(1.38,.074,.092,0,1.235,-.55,m.wood);

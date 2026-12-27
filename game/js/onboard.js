@@ -265,7 +265,7 @@ class Onboard {
     g.spray.pts.visible = false;
     if (b.galley) Galley.hatch(b, t);
     else {
-      b.slider.position.z = -.44 * smooth(.09, .43, t); b.boards.position.y = -.78 * smooth(.095, .39, t); b.boards.visible = t < .39;
+      b.slider.position.z = -HATCH.slide * smooth(.09, .43, t); b.boards.position.y = -.78 * smooth(.095, .39, t); b.boards.visible = t < .39;
     }
     // Сергей готовит у плиты: проходим у него за спиной и не идём сквозь него.
     const cooking = !!b.galley?.on && b.galley.down > .5;

@@ -631,14 +631,15 @@ class Crew extends Person {
     if (!this.acts && this.man && Acts.load()) { this.acts = new Acts(); this.life.real = true; }
     const life = this.life, ac = this.acts, fo = (1 - lift) * (1 - take) * (1 - drag) * (1 - su); this.near = Math.max(drag, ea?.near || 0); this.mo = Math.max(lift, drag, teeth, ex, su > .3 ? 1 : 0, ea?.mouth || 0); life.free = fo > .95 && !ea?.busy && !tug.on; this.canCall = Math.max(sip, drag, teeth * fr, ex * fr, ea?.mouth || 0) < .25;
     const brace = load * fo, attention = this.attention = (this.attention || 0) + ((life.focus ? 1 : 0) - (this.attention || 0)) * (1 - Math.exp(-dt * 6));
-    const ph = clamp(sim.phi, -.6, .6) * (.55 + .26 * brace), cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y); this.torso.rotation.set(-sim.pitch * .5 * cy - ph * sy + .05 + (away ? gl.lean : 0) + brace * .14 - (ac ? 0 : sip * .13) + life.tx * (1 - W) + .21 * Math.sin(su * Math.PI) + W * (.34 + .14 * far) - heave * .10 - effort * (.05 + .15 * strain) + (this.forMe ? tip * (this.man ? .16 : .10) : 0) + fa * PL.x, fa * PL.y + pass * .65 + hz * near * .16 + (ln ? effort * .13 * turnH * ln.side : 0) + fo * life.yaw * (.14 + attention * .22), ph * cy + fa * PL.z - hz * near * .17 + fo * life.sw * .022 * (1 - brace));
+    const slim = away ? gl.slim : 0, still = away ? 1 - .8 * smooth(.10, .32, gl.down) : 1;      // на трапе и у плиты держится за проём и качается вместе с лодкой
+    const ph = still * clamp(sim.phi, -.6, .6) * (.55 + .26 * brace), cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y); this.torso.rotation.set(-sim.pitch * .5 * cy * still - ph * sy + .05 + (away ? gl.lean : 0) + brace * .14 - (ac ? 0 : sip * .13) + life.tx * (1 - W) + .21 * Math.sin(su * Math.PI) + W * (.34 + .14 * far) - heave * .10 - effort * (.05 + .15 * strain) + (this.forMe ? tip * (this.man ? .16 : .10) : 0) + fa * PL.x, fa * PL.y + (away ? gl.twist : 0) + pass * .65 + hz * near * .16 + (ln ? effort * .13 * turnH * ln.side : 0) + fo * life.yaw * (.14 + attention * .22), ph * cy + fa * PL.z - hz * near * .17 + fo * life.sw * .022 * (1 - brace));
     life.step(dt, this.aim(me.hp), k * .28 * (1 - W), W); const mo = ac && ac.step(dt, life), dk = ac && !pour && fr > 0 ? ac.sip(c) : null, _q = this._mq || (this._mq = new THREE.Quaternion()), I = this._iq || (this._iq = new THREE.Quaternion());
     // У клипа глотка разные начальная и конечная позы. Уводим
     // его в нейтральное положение до паузы и смены цикла.
     const sipPose = (own && this.ask === 'drag' ? 0 : 1) * fr * (1-su) * S(0,.35,c) * (1-S(4.85,5.75,c));
     if (mo) this.torso.quaternion.multiply(_q.slerpQuaternions(I, mo.T, (1 - lift) * (1 - grab) * (1 - su) * (1 - .85 * brace))); if (dk) this.torso.quaternion.multiply(_q.slerpQuaternions(I, dk.T, sipPose)); if (ea?.k) ea.body(this.torso.quaternion, 'T', this.bare ? .45 : 1); tug.body(this.torso.quaternion, 'T'); this.torso.updateMatrix();
     const glance = attention * W * (1 - this.crank);
-    const hd = this.head; hd.rotation.set(.02 + (away ? gl.nod : 0) - sip * (ac ? .16 : .30) + fo * (life.pitch + life.nx) + glance * life.pitch * .36 + .10 * brace + take * .32 - fa * PL.x * .6 - ex * .16 - W * .30 * (1 - this.crank), (fo + glance * .35) * life.yaw + (away ? gl.yaw : 0) + pass * .25 + .22 * (take - tip) - .18 * tip, fo * life.roll); if (mo) hd.quaternion.multiply(_q.slerpQuaternions(I, mo.H, fo * .85 * (1 - .8 * attention))); if (dk) hd.quaternion.multiply(_q.slerpQuaternions(I, dk.H, .75 * sipPose)); if (ea?.k) ea.body(hd.quaternion, 'H', this.bare ? .3 : 1); tug.body(hd.quaternion, 'H');
+    const hd = this.head; hd.rotation.set(.02 + (away ? gl.nod : 0) - sip * (ac ? .16 : .30) + fo * (life.pitch + life.nx) + glance * life.pitch * .36 + .10 * brace + take * .32 - fa * PL.x * .6 - ex * .16 - W * .30 * (1 - this.crank), (fo + glance * .35) * life.yaw + (away ? gl.yaw - .75 * gl.twist : 0) + pass * .25 + .22 * (take - tip) - .18 * tip, fo * life.roll); if (mo) hd.quaternion.multiply(_q.slerpQuaternions(I, mo.H, fo * .85 * (1 - .8 * attention))); if (dk) hd.quaternion.multiply(_q.slerpQuaternions(I, dk.H, .75 * sipPose)); if (ea?.k) ea.body(hd.quaternion, 'H', this.bare ? .3 : 1); tug.body(hd.quaternion, 'H');
     // До подъёма смотрим на горлышко, затем на край нужного бокала.
     // Если наливаем рулевому, цель может быть за столом у штурвала.
     const gaze = this.pourTarget || (this.pourTarget = new THREE.Vector3());
@@ -770,7 +771,7 @@ class Crew extends Person {
         const elbow = a.s > 0 ? .51 + .49 * drag + .35 * take : .60 + .28 * lift;
         const clasp = a.s < 0 ? (1-S(0,.35,hu)) * (1 - this.none) : S(.6,1,gr);
         const grip = clasp * Math.max(1-S(0,.38,wn),S(.57,1,hw));
-        const pole = V[4].set(a.s * lerp(elbow, .75, W), -1, -.36);
+        const pole = V[4].set(a.s * lerp(lerp(elbow, .75, W), .10, slim), -1, lerp(-.36, -.70, slim));
         if (a.s > 0 && drag > 0 && !take) pole.lerp(V[3].set(...PUFF.elbow), drag * (1 - W));
         if (wk > 0 && ln && a.s === -ln.side) {
           // Крутит с поднятым локтем: на дальней дуге предплечье идёт над барабаном.
