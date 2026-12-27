@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#08202f">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="lib/maplibre-gl.css">
-<link rel="stylesheet" href="css/site.css?my5ktymo">
+<link rel="stylesheet" href="css/site.css?my5l9sg7">
 </head>
 <body>
 <div id="map"></div>
@@ -57,9 +57,9 @@ const HOME = location.pathname.startsWith('/parusnik') ? 'https://roundtheworldt
 const news = async u => { for (const h of new Set([HOME, ''])) try { const r = await fetch(h + u, { cache: 'no-cache' }); if (r.ok) return await r.json(); } catch { /* дальше своя копия */ } throw new Error('Нет файла ' + u); };
 </script>
 <script src="lib/maplibre-gl.js"></script>
-<script src="js/voyage.js?my5ktymo"></script>
-<script src="js/tiles.js?my5ktymo"></script>
-<script src="js/main.js?my5ktymo"></script>
-<script src="js/diary.js?my5ktymo"></script>
+<script src="js/voyage.js?my5l9sg7"></script>
+<script src="js/tiles.js?my5l9sg7"></script>
+<script src="js/main.js?my5l9sg7"></script>
+<script src="js/diary.js?my5l9sg7"></script>
 </body>
 </html>

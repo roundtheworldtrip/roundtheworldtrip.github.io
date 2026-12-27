@@ -33,7 +33,7 @@ class Galley {
         s.uniforms.hole = u; s.uniforms.off = off;
         s.vertexShader = 'uniform vec3 off; varying vec3 holeP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nholeP = position + off;');
         s.fragmentShader = 'uniform float hole; varying vec3 holeP;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' +
-          (deck ? 'if (hole > .5 && holeP.z > -.5 && abs(holeP.x) < .62) discard;' : 'if (hole > .5 && abs(holeP.x) < .212 && holeP.y > .545 && holeP.z > .45) discard;'));
+          (deck ? 'if (hole > .5 && holeP.z > -.5 && abs(holeP.x) < .62) discard;' : 'if (hole > .5 && holeP.y > .545 && (holeP.y > 1.22 && holeP.z < .925 ? abs(holeP.x) < ' + HATCH.x + ' && holeP.z > ' + HATCH.z + ' : abs(holeP.x) < .212 && holeP.z > .45)) discard;'));
       };
     }
   }
@@ -117,7 +117,7 @@ class Galley {
   // Щиты и крышка: их сдвигают и Сергей, и камера игрока на пути вниз (t).
   static hatch(b, t) {
     const h = smooth(0, 1, b.galley?.open || 0), low = Math.max(smooth(.095, .39, t), h);
-    b.slider.position.z = -.44 * Math.max(smooth(.09, .43, t), h); b.boards.position.y = -.78 * low; b.boards.visible = low < .999;
+    b.slider.position.z = -HATCH.slide * Math.max(smooth(.09, .43, t), h); b.boards.position.y = -.78 * low; b.boards.visible = low < .999;
   }
   reset() {                               // мгновенно вернуть всё на место
     const { crew: c, me: m } = this.b; this.on = false; this.run = null; this.open = this.want = this.heat = 0; this.sit = 1; this.down = this.turn = this.lean = this.leanTo = this.nod = this.nodTo = this.yaw = this.yawTo = this.see = this.seeTo = 0;
@@ -150,11 +150,11 @@ class Galley {
   }
   // Внизу лицом к корме: бутылка на правой тумбе, бокалы на левой.
   *stow() {
-    const [L, R] = this.hands; this.leanTo = .16; this.nodTo = .35; this.look(SHELF); this.put(L, [.50, TOP, .80], .95); if (R.items.length) this.put(R, [-.48, TOP, .74], .95); yield* this.wait(1.0); this.drop(L, this.shelf); this.drop(R, this.shelf); this.free(L); this.free(R); this.leanTo = 0; yield* this.wait(.25); this.look(null);
+    const [L, R] = this.hands; this.leanTo = .16; this.nodTo = .35; this.look(SHELF); this.put(L, [.50, TOP, .755], .95); if (R.items.length) this.put(R, [-.48, TOP, .74], .95); yield* this.wait(1.0); this.drop(L, this.shelf); this.drop(R, this.shelf); this.free(L); this.free(R); this.leanTo = 0; yield* this.wait(.25); this.look(null);
   }
   *pick(kind) {                           // забрать с тумб бутылку или термос и бокалы
     const [L, R] = this.hands, S = this.shelf.children, bot = S.filter(o => o.name === 'bottle'), cups = S.filter(o => o.name === 'glass'); this.leanTo = .16; this.nodTo = .35; this.look(SHELF);
-    this.reach(L, 'fist', new THREE.Vector3(.50, TOP, .80), .85, .05, .150); if (cups.length) this.reach(R, 'fist', new THREE.Vector3(-.48, TOP, .74), .85, .05, MUG.hold); yield* this.wait(.88);
+    this.reach(L, 'fist', new THREE.Vector3(.50, TOP, .755), .85, .05, .150); if (cups.length) this.reach(R, 'fist', new THREE.Vector3(-.48, TOP, .74), .85, .05, MUG.hold); yield* this.wait(.88);
     for (const o of bot) this.grab(L, o, 'bottle', true); for (const o of cups) this.grab(R, o, 'glass', true); this.hold(L); if (cups.length) this.hold(R); this.leanTo = 0; yield* this.wait(.7);
   }
   // Новая бутылка или термос стоят в шкафчике. Пока Сергей на палубе, на тумбе уже ждёт нужное.
@@ -298,9 +298,9 @@ class Galley {
   }
   goalOf(h, out) {                        // запястье и поворот кисти в осях фигуры
     const G = h.goal, s = h.s, v = this.v, gi = this.b.crew.gi, r = h.items[0]?.type === 'bottle' || G.up > .1 ? BOT.r : this.kind.crew === 'tea' ? .031 : .006;
-    if (G.type === 'free') { out.q.setFromEuler(this.e.set(.55, -s * .25, s * .15)); out.p.set(s * .205, .055, .20); return h.at.copy(out.p); }
+    if (G.type === 'free') { out.q.setFromEuler(this.e.set(.55, -s * .25, s * .15)); out.p.set(s * lerp(.205, .12, this.slim), .055, .20); return h.at.copy(out.p); }
     if (G.type === 'fist' || G.type === 'dish') {
-      const p = v[0]; if (G.carry) { const c = CARRY[G.type]; p.set(s * c[0], c[1], c[2]); if (G.type === 'dish' && s > 0) { p.y += .035; p.z += .035; } } else p.copy(G.p).applyMatrix4(gi);
+      const p = v[0]; if (G.carry) { const c = CARRY[G.type]; const n = this.slim, dish = G.type === 'dish'; p.set(s * lerp(c[0], dish ? .02 : .085, n), c[1], c[2] - .05 * Math.max(n, 1.5 * smooth(.6, .85, this.down) * (1 - Math.abs(this.turn)))); if (dish && s > 0) { p.y += .035 + .065 * n; p.z += .035; } p.x += (dish ? .002 : -.015) * n; } else p.copy(G.p).applyMatrix4(gi);
       if (G.type === 'fist') { p.y += G.up; h.at.copy(p); out.q.setFromAxisAngle(v[1].set(0, 1, 0), -s * .45); return this.b.crew.grip(out.p, p, out.q, s, r); }
       return Galley.rim(h, p, out);
     }
@@ -345,15 +345,18 @@ class Galley {
   }
 
   // --- тело ---
+  // В проёме тесно: плечи разворачивает боком, локти и ношу прижимает к себе. 0 на палубе и внизу, 1 на трапе.
+  get slim() { return this.sit > 0 ? 0 : smooth(.10, .32, this.down) * (1 - smooth(.86, 1, this.down)); }
+  get twist() { return .72 * this.slim; }
   place(p, r) {                           // таз фигуры: от прохода у столика по трапу вниз
     if (this.sit > 0) { p.z += .07 * this.lean; return; }
     const N = WAY.length - 1, u = clamp(this.down, 0, 1) * N, i = Math.min(N - 1, Math.floor(u)), t = u - i, W = j => WAY[clamp(j, 0, N)], cat = n => { const [a, b, c, d] = [W(i - 1)[n], W(i)[n], W(i + 1)[n], W(i + 2)[n]]; return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); };
-    const pass = Math.sin(Math.PI * smooth(.12, .72, this.down)), tn = this.turn; p.set(-tn * .06, cat(1), cat(0) + .13 * this.lean * (1 - this.down)); r.y = .52 * pass + tn * Math.PI / 2;
+    const tn = this.turn; p.set(-tn * .095, cat(1) - .04 * Math.abs(tn), cat(0) + .06 * Math.abs(tn) + .13 * this.lean * (1 - this.down)); r.y = tn * Math.PI / 2;
   }
   foot(s, F, step) {                      // s: 1 левая, −1 правая; F уже стоит там, где стоя у столика
     const d = this.down; if (d > 0) {
-      if (s < 0) { step(F, d, .02, .17, -.09, .65, .755, .24); step(F, d, .42, .57, -.09, .281, .64, .06); step(F, d, .75, .87, -.10, -.104, .52, .04); }
-      else { step(F, d, .18, .40, .09, .466, .70, .33); step(F, d, .59, .73, .09, .096, .575, .05); step(F, d, .86, .99, .10, -.104, .50, .03); }
+      if (s < 0) { step(F, d, .02, .17, -.075, .65, .755, .24); step(F, d, .42, .57, -.09, .281, .64, .06); step(F, d, .75, .87, -.10, -.104, .52, .04); }
+      else { step(F, d, .18, .40, .075, .466, .70, .33); step(F, d, .59, .73, .09, .096, .575, .05); step(F, d, .86, .99, .10, -.104, .50, .03); }
     }
     const t = this.turn; if (t) { const a = Math.abs(t), k = Math.sign(t); if (s * k > 0) step(F, a, .02, .55, k * .03, -.104, .40, .05); else step(F, a, .40, .98, k * .02, -.104, .60, .05); }
   }
