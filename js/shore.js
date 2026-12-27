@@ -207,8 +207,9 @@ class Shore {
     g.fillStyle = '#f7f7f2'; g.fillRect(0, 0, w, h); g.strokeStyle = '#15181a'; g.lineWidth = 9; g.beginPath(); g.roundRect(14, 14, w - 28, h - 28, 22); g.stroke(); g.fillStyle = '#15181a'; g.font = font; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(s.name, w / 2, 190);
     const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter;
     const o = s.g = new THREE.Group(), face = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0, roughness: .55 }), gray = new THREE.MeshStandardMaterial({ color: 0x8b9196, roughness: .6, metalness: .3 }), put = (G, M, x, y, z) => { const m = new THREE.Mesh(G, M); m.position.set(x, y, z); o.add(m); return m; };
-    put(new THREE.PlaneGeometry(W, 1.55), face, 0, 2.55, .035); put(new THREE.BoxGeometry(W + .03, 1.58, .05), gray, 0, 2.55, 0); for (const x of W > 2.6 ? [-W * .32, W * .32] : [0]) put(new THREE.CylinderGeometry(.045, .045, 4.2, 10), gray, x, 1.2, -.06);
-    if (this.paint === 'snow') put(new THREE.BoxGeometry(W + .02, .09, .13), new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: .95 }), 0, 3.38, 0);
+    // Щит цельный: название на его передней грани, столбы кончаются под ним. Слои с зазором в сантиметр издалека спорили бы за глубину и мерцали.
+    put(new THREE.BoxGeometry(W, 1.55, .06), [gray, gray, gray, gray, face, gray], 0, 2.55, 0); for (const x of W > 2.6 ? [-W * .32, W * .32] : [0]) put(new THREE.CylinderGeometry(.045, .045, 2.69, 10), gray, x, .435, 0);
+    if (this.paint === 'snow') put(new THREE.BoxGeometry(W + .02, .09, .13), new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: .95 }), 0, 3.37, 0);
     s.W = W; s.m = face; s.yaw = Math.atan2(s.n[0], s.n[1]); o.position.set(s.x, this.h(s.x, s.z), s.z); o.rotation.y = s.yaw; this.group.add(o);
   }
   // Табличка повёрнута к яхте, а издалека чуть крупнее, чтобы название читалось.
@@ -296,7 +297,7 @@ class Shore {
   clearOf(x, z, r) { return this.gap(x, z) > r; }
   gap(x, z) { const L = this.swim?.length > 3 ? this.swim : this.line; let m = 1e9; for (let i = 0; i < L.length - 1; i++) { const a = L[i], b = L[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); m = Math.min(m, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)); } return m; }
   night(k) { for (const s of this.signs || []) s.m.emissiveIntensity = k * .2; for (const m of this.glass || []) m.emissiveIntensity = k * 1.5; if (this.lit) this.lit.value = k * .5; if (this.sign) this.sign.color.setRGB(lerp(.55, 4.2, k), lerp(.02, .28, k), lerp(.015, .14, k)); if (this.lamps) { this.lamps.visible = k > .02; this.lamps.material.opacity = k; } }
-  dispose() { this.group.traverse(o => { o.geometry?.dispose(); if (o.material) { for (const n of ['map', 'emissiveMap']) if (o.material[n] && o.material[n] !== glow && !(facade && Object.values(facade).includes(o.material[n]))) o.material[n].dispose(); o.material.dispose(); } }); }
+  dispose() { this.group.traverse(o => { o.geometry?.dispose(); for (const m of o.material ? [o.material].flat() : []) { for (const n of ['map', 'emissiveMap']) if (m[n] && m[n] !== glow && !(facade && Object.values(facade).includes(m[n]))) m[n].dispose(); m.dispose(); } }); }
   // то, что ждёт от берега сборка из игры
   update() { } evening() { } visibility() { }
 }
