@@ -25,7 +25,7 @@ class Life {
 }
 class Talk {
   constructor(G) { this.G = G; this.v = {}; this.who = null; this.next = null; this.left = 0; this.wait = 7; this.late = 0; this.at = this.len = 0; this.laugh = false; this.bag = { crew: [[], []], me: [[], []] }; this.src = null; this.p = new THREE.Vector3(); }
-  man(w) { return w === 'crew' ? this.G.boat.crew : this.G.me; }
+  man(w) { return this.G.boat.cast[w]; }
   other(w) { return w === 'crew' ? 'me' : 'crew'; }
   load() {                                // голоса пришли и звук разрешён
     const D = self.VOICES, A = this.G.ac; if (!D || !A) return; self.VOICES = null;
@@ -33,7 +33,7 @@ class Talk {
     this.out = A.createGain(); this.lp = A.createBiquadFilter(); this.lp.type = 'lowpass'; this.pan = A.createStereoPanner ? A.createStereoPanner() : null; this.out.gain.value = 0; this.out.connect(this.lp); (this.pan ? this.lp.connect(this.pan) : this.lp).connect(this.G.deckSound.master);
   }
   get ready() { return !!(this.v.crew && this.v.me); }
-  away(w) { const p = this.man(w); return w === 'crew' ? p.wk > 0 || p.want || p.fr < 1 : false; }      // матрос у лебёдки: разговор ждёт
+  away(w) { const p = this.man(w); return p === this.G.boat.crew ? p.wk > 0 || p.want || p.fr < 1 : false; }      // кто-то у лебёдки: разговор ждёт
   // просит не подносить бокал и сигарету ко рту: человек говорит или сейчас ответит
   hold(w) { return this.who === w || !this.who && this.left > 0 && this.next === w && this.wait < 1.2; }
   start(w, lau) {
@@ -77,16 +77,16 @@ class Talk {
   }
   end() { this.calling = false; this.mute(.12); const w = this.who; this.who = null; this.left--; if (this.left <= 0) { const G = this.G; this.wait = G.les === LESSONS.length - 1 ? rnd(9, 24) : rnd(30, 55); return; } const same = Math.random() < .2; this.next = same ? w : this.other(w); this.wait = Math.random() < .12 ? rnd(1.6, 3) : same ? rnd(.35, .9) : rnd(.2, .9); this.joke = !same && !this.laugh && Math.random() < .16; }
   update(dt) {
-    const G = this.G, L = { crew: G.boat.crew.life, me: G.me.life }; this.load(); if (!this.ready) return; const go = G.view !== 'menu' && dt > 0, A = G.ac;
+    const G = this.G, L = { crew: this.man('crew').life, me: this.man('me').life }; this.load(); if (!this.ready) return; const go = G.view !== 'menu' && dt > 0, A = G.ac;
     if (this.pending && (!G.watch.active || G.watch.age > 1)) this.pending = false;
-    if (go && this.pending && G.boat.crew.canCall) this.answer();
+    if (go && this.pending && this.man('crew').canCall) this.answer();
     if (!go) this.mute(.06);
     else if (this.who) {
-      const v = this.v[this.who]; if (this.calling ? !G.boat.crew.canCall : this.man(this.who).mo > .35 || this.away(this.who) && this.at > .4 && this.man(this.who).wk > .5) this.end();
+      const v = this.v[this.who]; if (this.calling ? !this.man('crew').canCall : this.man(this.who).mo > .35 || this.away(this.who) && this.at > .4 && this.man(this.who).wk > .5) this.end();
       else { if (A.state === 'running') { if (!this.src) this.play(v); this.at = A.currentTime - this.t0; } else this.at += dt; if (this.at >= this.len) this.end(); }
     } else if (!G.watch.active && G.watch.brace < .42 && (this.wait -= dt) <= 0) {
       if (this.left <= 0) { this.left = 4 + (Math.random() * 7 | 0); this.next = Math.random() < .5 ? 'crew' : 'me'; this.joke = false; this.late = 0; }
-      if (this.away('crew')) this.wait = .6; else if (this.man(this.next).mo < .02) this.start(this.next, this.joke); else if ((this.late += dt) > 6) { this.late = 0; this.next = this.other(this.next); this.joke = false; }      // собеседник пьёт: продолжает второй
+      if (this.away('crew') || this.away('me')) this.wait = .6; else if (this.man(this.next).mo < .02) this.start(this.next, this.joke); else if ((this.late += dt) > 6) { this.late = 0; this.next = this.other(this.next); this.joke = false; }      // собеседник пьёт: продолжает второй
     }
     for (const w in L) { const l = L[w], me = this.who === w; l.say = me; l.hear = !me && (!!this.who || this.left > 0); l.laugh = me && this.laugh; l.fun = !me && !!this.who && this.laugh; l.amp = me ? this.v[w].e[(this.from + this.at) * 50 | 0] || 0 : 0; }
   }

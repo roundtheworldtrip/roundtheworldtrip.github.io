@@ -1,12 +1,16 @@
 // Проводка шкотов: верёвка от паруса идёт по крыше рубки через стопор на лебёдку, с неё к рулевому.
 // Стопор держит верёвку сам, но пускает её на себя. Открытый стопор отдаёт шкот: чем сильнее тянет парус, тем быстрее.
-// Слабую верёвку выбирают рукой, тугую крутят ручкой лебёдки.
+// Слабую верёвку выбирают руками, перехватывая по очереди. За ручку лебёдки берутся, когда руками уже не вытянуть.
+// Гика-шкот идёт через тали и рукой тянется дольше, стаксель-шкот приходит на лебёдку напрямую.
+// Отдавая, верёвку придерживают ладонью на витках: она уходит порциями, а не рывком.
 'use strict';
-const PULL = .15, TURN = .04;            // какую часть шкота выбирает один перехват и один оборот лебёдки
+const PULL = .15, TURN = .04, REACH = .325;            // какую часть шкота выбирает один перехват и один оборот лебёдки
 class Line {
   constructor(game, side, col) {
     this.g = game; this.side = side; this.k = side > 0 ? 'm' : 'j'; this.prop = side > 0 ? 'sheet' : 'jib'; this.name = side > 0 ? 'гика-шкот' : 'стаксель-шкот';
     this.s = 0; this.back = false; this.pay = 0; this.open = false; this.ease = false; this.ang = .9; this.drum = 0; this.lev = 0; this.act = 0; this.held = null; this.who = 'me'; this.H = new THREE.Vector3(0, 1.3, 1); this.busy = 0;
+    this.soft = side > 0 ? [.62, 1.15] : [.38, .85];      // при какой тяге рука начинает уступать и при какой уже не справляется
+    this.grind = false; this.dwell = 0; this.ho = 0; this.hk = 0; this.surge = 0;
     this.cx = side > 0 ? .56 : -.385; this.wx = side > 0 ? .47 : -.55; this.wz = .74; this.y0 = 1.285;
     const G = this.grp = new THREE.Group(), M = game.boat.M; game.boat.g.add(G);
     const add = (geo, mat, x, y, z, p) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (p || G).add(m); return m; };
@@ -46,7 +50,13 @@ class Line {
   get val() { return this.g.sim[this.prop]; }
   get load() { return this.g.sim.load[this.k]; }
   get free() { return this.open || this.ease; }
-  hand() { return 1 - .94 * smooth(.30, .62, this.load); }      // сколько от усилия руки доходит до верёвки
+  hand() { return 1 - .94 * smooth(...this.soft, this.load); }      // сколько от усилия руки доходит до верёвки
+  // Рукой или лебёдкой. На порыве не бросает ручку и не хватается за неё на каждой волне.
+  choose(dt) {
+    this.dwell -= dt;
+    if (this.dwell <= 0 && (this.grind ? this.hand() > .66 : this.hand() < .42)) { this.grind = !this.grind; this.dwell = 1.3; }
+    return this.grind;
+  }
   give(d) { const S = this.g.sim, o = S[this.prop]; S[this.prop] = clamp(o + d, 0, 1); const r = S[this.prop] - o; this.pay += r * 5; if (r < 0) this.drum -= r * 26; return r; }
   haul(v) { const k = v * this.hand(), m = Math.min(k, 1 - this.s); this.s += m; this.act = 1; this.give(-m * PULL); }
   crank(a) { this.ang += a; this.act = Math.max(this.act, .01); this.busy = .25; this.give(-a / 6.283 * TURN); }
@@ -54,7 +64,21 @@ class Line {
   keys(dir, dt) {                         // −1 выбирать, +1 держать стопор открытым
     this.ease = dir > 0;
     if (this.ease) this.open = false;
-    if (dir < 0) { if (this.hand() > .45) { if (this.back) { this.s -= dt * 4.2; this.act = 1; if (this.s <= .02) { this.s = .02; this.back = false; } } else { this.haul(dt * 1.7); if (this.s >= .99) this.back = true; } } else this.crank(dt * 7 / (1 + .2 * this.load)); }
+    if (dir < 0) {
+      if (this.choose(dt)) { this.crank(dt * 7 / (1 + .2 * this.load)); return; }
+      // Перехват за перехватом: одна рука тянет, вторая возвращается к барабану.
+      // Верёвка проходит ровно столько, сколько прошла ладонь. Тугая идёт медленнее.
+      const was = this.stroke();
+      this.ho += dt * lerp(.85, 1.95, this.hand()); this.act = 1; this.s = 0;
+      this.give((was - this.stroke()) * REACH / 5);
+    }
+  }
+  stroke() { const n = Math.floor(this.ho); return n + smooth(0, 1, this.ho - n); }
+  // Где на натянутой верёвке ладонь: u = 0 у барабана, u = 1 у груди. Верёвка идёт над краем рубки.
+  pull(out, u) {
+    const k = lerp(.35, 1, u);
+    out.set(this.wx - this.side * .40, 1.395, .995).lerp(this.D0 || (this.D0 = new THREE.Vector3(this.wx, this.y0 + .09, this.wz)), 1 - k);
+    out.y -= .05 * (1 - Math.min(1, this.load * 2)) * Math.sin(k * 3.1); return out;
   }
   grab(w) { this.held = w; this.who = 'me'; this.ease = false; this.va = null; if (w === 'tail') { this.s = clamp(this.s, 0, .1); this.act = 1; } }
   drag(dx, dy, x, y) {
@@ -63,7 +87,10 @@ class Line {
   }
   release() { this.held = null; }
   run(dt) {                               // стопор открыт: шкот уходит сам
-    this.busy -= dt; if (this.free && this.held !== 'tail' && this.busy <= 0 && (this.act < .9 || this.who === 'crew')) this.give(dt * (.07 + .27 * Math.min(this.load, 1.2)));
+    this.busy -= dt; if (this.free && this.held !== 'tail' && this.busy <= 0 && (this.act < .9 || this.who === 'crew')) {
+      this.surge += dt * 6.6; const slip = this.who === 'crew' ? .35 + 2.05 * Math.max(0, Math.sin(this.surge)) : 1;
+      this.give(dt * slip * (.07 + .27 * Math.min(this.load, 1.2)));
+    }
     if (!this.held) { this.act = Math.max(0, this.act - dt * 1.6); if (!this.act) { this.s = 0; this.back = false; } }
   }
   // Точка хвата в осях яхты общая для проводки и скелета.
@@ -78,7 +105,7 @@ class Line {
     const q = P[P.length - 1], base = Math.atan2(q.z - cz, q.x - cx), f0 = base + Math.acos(rr / Math.hypot(q.z - cz, q.x - cx));
     // ходовой конец: лежит через край рубки или натянут к рулевому
     const a = this.a, idle = [[sd * .275, y0 + .040, .90], [sd * .272, y0 + .022, .965], [sd * .272, 1.06, .985], [sd * .278, .74, 1.0], [sd * .31, .637, 1.034], [sd * .32, .642, 1.06]].map(p => new THREE.Vector3(...p)); let T = idle;
-    if (a > .001) { const C = g.cam, e = this.s * this.s * (3 - 2 * this.s), H = this.H, E = new THREE.Vector3(); if (this.who === 'crew') { this.tail(H); E.set(cx - sd * .22, 1.02, .985); } else { H.set(sd * .10, lerp(-.30, -.52, e), lerp(-.78, -.50, e)).applyMatrix4(C.matrixWorld); E.set(sd * .13, -.95, -.30).applyMatrix4(C.matrixWorld); g.boat.g.worldToLocal(H); g.boat.g.worldToLocal(E); } const D = new THREE.Vector3(cx, y0 + .09, cz), sag = .05 * (1 - Math.min(1, this.load * 2)); T = idle.map((p, i) => { const k = [.18, .38, .62, .84, 1, 1][i], w = i < 5 ? D.clone().lerp(H, k) : E; if (i < 4) w.y -= sag * Math.sin(k * 3.1); return p.clone().lerp(w, a); }); }
+    if (a > .001) { const C = g.cam, e = this.s * this.s * (3 - 2 * this.s), H = this.H, E = new THREE.Vector3(); if (this.who === 'crew') { this.tail(H); H.lerp(this.pull(E, 1), this.hk); E.set(cx - sd * lerp(.22, .36, this.hk), lerp(1.02, 1.0, this.hk), lerp(.985, 1.015, this.hk)); } else { H.set(sd * .10, lerp(-.30, -.52, e), lerp(-.78, -.50, e)).applyMatrix4(C.matrixWorld); E.set(sd * .13, -.95, -.30).applyMatrix4(C.matrixWorld); g.boat.g.worldToLocal(H); g.boat.g.worldToLocal(E); } const D = new THREE.Vector3(cx, y0 + .09, cz), sag = .05 * (1 - Math.min(1, this.load * 2)); T = idle.map((p, i) => { const k = [.18, .38, .62, .84, 1, 1][i], w = i < 5 ? D.clone().lerp(H, k) : E; if (i < 4) w.y -= sag * Math.sin(k * 3.1); return p.clone().lerp(w, a); }); }
     // За рукой остаётся ненатянутый участок, соединённый с бухтой.
     // Держим его снаружи кромки стола, даже если рука поднимается выше.
     const last = T[T.length-1];
@@ -91,7 +118,7 @@ class Line {
   update(dt, fp) {
     const g = this.g, sim = g.sim, C = g.cam, on = this.side > 0 || sim.jibK > .04; this.mesh.visible = on;
     this.lev += ((this.free ? 1 : 0) - this.lev) * Math.min(1, dt * 14); this.lever.rotation.x = -1.95 * this.lev; this.dr.rotation.y = -this.drum; this.han.rotation.y = -this.ang;
-    this.a = (this.a || 0) + (((fp || this.who === 'crew') && this.act > .25 ? 1 : 0) - (this.a || 0)) * Math.min(1, dt * 9);
+    this.a = (this.a || 0) + (((fp && g.eyes !== 'sheets' || this.who === 'crew') && this.act > .25 ? 1 : 0) - (this.a || 0)) * Math.min(1, dt * 9);
     const raw = this.path(), N = this.SEG, R = this.RAD, L = [0]; for (let i = 1; i < raw.length; i++) L.push(L[i - 1] + raw[i].distanceTo(raw[i - 1]));
     // равномерный шаг не нужен: точек больше там, где верёвка обвивает барабан
     const m = raw.length, pts = [], len = []; for (let i = 0; i <= N; i++) { const q = i / N * (m - 1), k = Math.min(m - 2, Math.floor(q)), f = q - k; pts.push(raw[k].clone().lerp(raw[k + 1], f)); len.push(lerp(L[k], L[k + 1], f)); }

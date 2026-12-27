@@ -12,7 +12,7 @@ class Onboard {
     this.pointer = new THREE.Vector2();
     this.walk = new THREE.Vector3();
     this.velocity = new THREE.Vector3();
-    this.depth = this.progress = this.seated = 0;
+    this.depth = this.progress = this.seated = this.yaw = this.pitch = this.autoYaw = this.autoPitch = 0;
     this.reset();
   }
   reset() {
@@ -24,26 +24,25 @@ class Onboard {
     this.turn -= x * .0046;
     this.tilt = clamp(this.tilt - y * .0043, -1.32, 1.53);
   }
-  // Меняем только запись цвета и глубины. Полная фигура по-прежнему отбрасывает тень.
+  // Камера в глазах того, кто на шкотах. Сергей видит себя без головы, игрок только свои руки.
   face(first) {
-    const c = this.g.boat.crew;
-    if (c.man) {
-      for (const mesh of c.man.mesh) if (mesh.name !== 'Body') {
-        mesh.material.colorWrite = mesh.material.depthWrite = !first;
-      }
-    } else c.head.visible = !first;
+    const g = this.g, c = g.boat.crew, own = g.boat.cast?.me === c;
+    c.bare = first && own;
+    if (c.man) { c.mask(first ? own ? 1 : 2 : 0); if (own) c.man.cut.value.set(...FADE[1]); }
+    else c.head.visible = !first;
   }
   mode(view, from) {
     const g = this.g, b = g.boat;
     this.transition = null;
     b.me.g.visible = true;
-    if (view === 'crew' || view === 'cabin') {
+    if (view === 'crew' || view === 'fp' || view === 'cabin') {
       this.reset();
       this.yaw = this.pitch = 0;
     }
     if (view === 'cabin') {
       if (!this.room) this.room = new Saloon(g);
       this.previous = from;
+      this.who = { fp: 'me', crew: 'crew' }[from];      // чьими глазами смотрели до спуска
       if (from === 'fp' || from === 'crew') this.startTransition(.85);
       this.leaving = false;
       this.walk.set(0, .92, .545);
@@ -68,16 +67,16 @@ class Onboard {
       g.label('vCabin', 'В кают-компанию');
       $('say').classList.remove('on');
     }
-    this.face(view === 'crew');
+    if (g.eyes === undefined) this.face(view === 'crew');
   }
   // Обе позы сохраняем относительно яхты. При переходе через кокпит
   // камера делает небольшую дугу над столом, даже на ходу и при крене.
-  startTransition(duration) {
+  startTransition(duration, arc = .35) {
     const { cam, boat } = this.g;
     this.transition = {
       p: boat.g.worldToLocal(cam.position.clone()),
       q: boat.g.quaternion.clone().invert().multiply(cam.quaternion),
-      fov:cam.fov, elapsed:0, duration
+      fov:cam.fov, elapsed:0, duration, arc
     };
   }
   blend(dt) {
@@ -87,7 +86,7 @@ class Onboard {
     a.elapsed += dt;
     const k = smooth(0, a.duration, a.elapsed);
     const pos = this.dir.copy(a.p);
-    pos.y += .35 * k;
+    pos.y += a.arc * k;
     cam.position.lerp(pos.applyMatrix4(boat.g.matrixWorld), 1-k);
     cam.quaternion.slerp(this.flat.copy(boat.g.quaternion).multiply(a.q), 1-k);
     cam.fov = lerp(a.fov, cam.fov, k);
@@ -135,7 +134,7 @@ class Onboard {
     }
   }
   crew(dt) {
-    const g = this.g, c = g.boat.crew, m = c.man, C = g.cam;
+    const g = this.g, c = g.boat.crew, m = c.man, C = g.cam, own = g.boat.cast?.me === c;
     this.face(true);
     const v = this.dir, eye = this.eye;
     if (m) {
@@ -148,11 +147,13 @@ class Onboard {
     v.applyQuaternion(c.g.quaternion).normalize();
     // Не повторяем каждый кивок и движение зрачков. На манёвре переводим
     // взгляд к рабочей руке, на подаче — к чаше бокала.
-    let yaw = Math.atan2(-v.x, -v.z), pitch = clamp(Math.asin(v.y) - .23, -.75, .12);
+    let yaw = Math.atan2(-v.x, -v.z), pitch = clamp(Math.asin(v.y) - (own ? .07 : .23), own ? -.36 : -.75, .12);
     const line = c.line;
     if (line && c.wk > 0) {
       const t = smooth(.25, .92, c.wk);
-      v.set(line.wx, line.y0 + .14, line.wz + .06).sub(eye);
+      v.set(line.wx, line.y0 + .14, line.wz + .06);
+      if (c.heave && line.pull) v.lerp(line.pull(this.rope || (this.rope = new THREE.Vector3()), .75), (own ? .5 : .6) * c.heave);
+      v.sub(eye);
       yaw += wrapPi(Math.atan2(-v.x, -v.z) - yaw) * t;
       pitch = lerp(pitch, Math.atan2(v.y, Math.hypot(v.x, v.z)) + .07, t);
     } else if (c.clock % 50 >= 40) {
@@ -169,8 +170,14 @@ class Onboard {
     this.autoPitch = g.snap ? pitch : lerp(this.autoPitch, pitch, ease);
     this.look(dt);
     this.flat.setFromEuler(this.euler.set(0, -g.sim.psi, 0, 'YXZ'));
+    // Свои руки уходят за край кадра: вниз смотрим не отвесно, а глаза чуть впереди плеч.
+    const tip = clamp(this.pitch + this.autoPitch, own ? lerp(-.66, -.84, c.wk) : -1.43, 1.34), lean = own ? .09 * smooth(.2, .66, -tip) * (1 - c.wk) * (1 - (c.near || 0)) : 0;
     C.quaternion.copy(g.boat.g.quaternion).slerp(this.flat, .63);
-    C.quaternion.multiply(this.flat.setFromEuler(this.euler.set(clamp(this.pitch + this.autoPitch, -1.43, 1.34), this.yaw + this.autoYaw, 0)));
+    C.quaternion.multiply(this.flat.setFromEuler(this.euler.set(tip, this.yaw + this.autoYaw, 0)));
+    // Пока сигарета у губ, пальцы в трёх сантиметрах от глаз. Отводим камеру назад,
+    // чтобы ближняя граница кадра не разрезала кисть.
+    if (c.near) { v.set(Math.sin(yaw), 0, Math.cos(yaw)); eye.addScaledVector(v, .115 * c.near); eye.y += .012 * c.near; }
+    if (lean) { const f = c.g.rotation.y; eye.x += Math.sin(f) * lean; eye.z += Math.cos(f) * lean; }
     C.position.copy(eye).applyMatrix4(g.boat.g.matrixWorld);
     C.near = .036;
     C.fov = g.snap ? this.zoom : lerp(C.fov, this.zoom, 1 - Math.exp(-dt * 12));
@@ -228,8 +235,9 @@ class Onboard {
     const t = this.progress, down = this.depth = smooth(.26, 1, t);
     // Если начали от глаз матроса, показываем его снова после спуска.
     // От штурвала обходим его плечо со свободной стороны люка.
-    b.crew.g.visible = b.crew.smoke.visible = this.previous !== 'crew' || t > .87;
-    b.me.g.visible = this.previous !== 'fp' || t > .72;
+    const gone = this.who && (b.cast ? b.cast[this.who] : b[this.who]);
+    b.crew.g.visible = b.crew.smoke.visible = gone !== b.crew || t > .87;
+    b.me.g.visible = gone !== b.me || t > .72;
     g.spray.pts.visible = false;
     b.slider.position.z = -.44 * smooth(.09, .43, t);
     b.boards.position.y = -.78 * smooth(.095, .39, t);
