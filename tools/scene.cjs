@@ -38,7 +38,7 @@ const scene = vm.runInContext(`
   while (!Fare.warm()) {}
   const d = g.dining = new Dining(b);
   d.auto = false;
-  ({ b,c,m,d,g,T:THREE,BITE,TBL,TOP,WHEEL,Acts,Game,Swap,Watch,Onboard,
+  ({ b,c,m,d,g,T:THREE,BITE,TBL,TOP,WHEEL,HATCH,Acts,Game,Swap,Watch,Onboard,
      camera: typeof Trip === 'undefined' ? Game.prototype.camera : Trip.prototype.camera });
 `, ctx);
 

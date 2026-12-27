@@ -43,8 +43,8 @@ class Onboard {
       if (!this.room) this.room = new Saloon(g);
       this.previous = from;
       this.who = { fp: 'me', crew: 'crew' }[from];      // чьими глазами смотрели до спуска
-      if (from === 'fp' || from === 'crew') this.startTransition(.85);
-      this.leaving = false;
+      if (from === 'fp' || from === 'crew') this.startTransition(1.02, .56);
+      this.leaving = false; this.progress = this.aside = this.depth = 0;
       this.walk.set(0, .92, .545);
       this.velocity.set(0, 0, 0);
       this.seat = this.seated = 0;
@@ -58,7 +58,7 @@ class Onboard {
       g.label('vCabin', 'На палубу');
       this.hint = true;
     } else if (from === 'cabin') {
-      if (this.leaving && (view === 'fp' || view === 'crew')) this.startTransition(.8);
+      if (this.leaving && (view === 'fp' || view === 'crew')) this.startTransition(.97, .56);
       this.room.root.visible = false;
       b.crew.g.visible = b.crew.smoke.visible = g.spray.pts.visible = true;
       b.shell.visible = b.boards.visible = true;
@@ -160,6 +160,7 @@ class Onboard {
       const t = smooth(.25, .92, c.wk);
       v.set(line.wx, line.y0 + .14, line.wz + .06);
       if (c.heave && line.pull) v.lerp(line.pull(this.rope || (this.rope = new THREE.Vector3()), .75), (own ? .5 : .6) * c.heave);
+      if (c.release) v.lerp(line.leverTip(this.rope || (this.rope = new THREE.Vector3())), .7 * smooth(0, 1, c.release));
       v.sub(eye);
       yaw += wrapPi(Math.atan2(-v.x, -v.z) - yaw) * t;
       pitch = lerp(pitch, Math.atan2(v.y, Math.hypot(v.x, v.z)) + .07, t);
@@ -228,9 +229,10 @@ class Onboard {
     v.lerp(target, 1 - Math.exp(-dt * 11));
     // Проходы с двух сторон от стола. Скользим вдоль препятствия.
     const nx = clamp(p.x + dt * v.x, -.446, .446);
-    if (p.z >= -.14 || Math.abs(nx) > .305) p.x = nx;
+    // У камбуза оставляем запас до края тумбы и поручней.
+    if (p.z >= -.14 || Math.abs(nx) > .305) p.x = p.z > .19 ? clamp(nx, -.324, .324) : nx;
     const nz = clamp(p.z + dt * v.z, -.925, .58);
-    if (nz >= -.14 || Math.abs(p.x) > .305) p.z = nz;
+    if ((nz >= -.14 || Math.abs(p.x) > .305) && (nz < .19 || Math.abs(p.x) <= .324)) p.z = nz;
   }
   // Игрок на трапе или под люком: Сергей подождёт, а потом попросит посторониться.
   inWay(dt) {
@@ -241,6 +243,10 @@ class Onboard {
   cabin(dt) {
     const g = this.g, C = g.cam, b = g.boat, p = this.walk;
     this.look(dt);
+    // Если трап занят, сперва пропускаем человека с посудой.
+    // Держим камеру у края проёма, пока он завершает шаг.
+    const galley = b.galley;
+    const crossing = galley?.on && galley.down > .01 && galley.down < .998;
     this.seated = clamp(this.seated + (this.seat ? dt : -dt) / .95, 0, 1);
     if (this.seat) this.bench = this.seat;
     if (this.leaving) {
@@ -248,7 +254,8 @@ class Onboard {
       if (this.seated === 0) {
         p.z += clamp(.545 - p.z, -dt * 1.35, dt * 1.35);
         if (p.z >= -.13) p.x -= clamp(p.x, -dt * 1.25, dt * 1.25);
-        if (p.z >= .545 && Math.abs(p.x) < .001) this.progress -= dt / 1.75;
+        if (p.z >= .545 && Math.abs(p.x) < .001 && (!crossing || this.progress < .98))
+          this.progress -= dt / 2.16;
       }
       if (this.progress <= 0) {
         g.setView(this.previous);
@@ -256,7 +263,8 @@ class Onboard {
         return;
       }
     } else {
-      this.progress = Math.min(1, this.progress + dt / 1.95);
+      const limit = crossing && this.progress <= .25 ? Math.max(this.progress, .2) : 1;
+      this.progress = Math.min(limit, this.progress + dt / 2.28);
       if (this.progress === 1) {
         if (this.hint) {
           this.hint = false;
@@ -265,7 +273,7 @@ class Onboard {
         this.move(dt);
       }
     }
-    const t = this.progress, down = this.depth = smooth(.26, 1, t);
+    const t = this.progress, down = this.depth = smooth(.28, 1, t);
     // Если начали от глаз матроса, показываем его снова после спуска.
     // От штурвала обходим его плечо со свободной стороны люка.
     const gone = this.who && (b.cast ? b.cast[this.who] : b[this.who]);
@@ -283,12 +291,20 @@ class Onboard {
     this.eye.copy(p).lerp(this.dir.set(side * .526, 1.014, -.46), sit);
     this.eye.y += .026 * Math.sin(sit * Math.PI);
     if (this.aside) { const near = smooth(.02, .22, p.z) * smooth(0, 1, this.aside) * (1 - sit); this.eye.x = lerp(this.eye.x, Math.max(this.eye.x, .215), near); }
-    this.eye.lerp(this.dir.set(0, 1.563, 1.304), 1 - down);
+    // Сначала наклоняемся над открытым люком, затем спускаемся.
+    // На каждой ступени нога принимает вес и ненадолго гасит движение.
+    const through = smooth(.19, .91, t);
+    const pace = down - .013 * Math.sin(8 * Math.PI * down);
+    this.eye.z = lerp(1.304, this.eye.z, through);
+    this.eye.x *= through;
+    this.eye.y = lerp(1.582, this.eye.y, pace);
+    const sway = Math.sin(Math.PI * down);
+    this.eye.x += .018 * sway * Math.sin(4 * Math.PI * down);
     const around = smooth(.18, .86, b.crew.wk) * (1 - smooth(.03, .52, down));
     this.eye.x -= .251 * around * b.crew.wl;
-    this.eye.z -= Math.sin(down * Math.PI) * .092;
+    this.eye.z -= .055 * sway;
     C.position.copy(this.eye).applyMatrix4(b.g.matrixWorld);
-    const pitch = lerp(-.65, this.pitch - .262 - sit * .205, down);
+    const pitch = lerp(-.55, this.pitch - .262 - sit * .205, down) - .105 * sway;
     const bearing = (this.yaw + sit * side * 1.49) * down - .30 * around * b.crew.wl;
     C.quaternion.copy(b.g.quaternion).multiply(this.flat.setFromEuler(
       this.euler.set(clamp(pitch, -1.44, 1.32), bearing, 0)));

@@ -271,7 +271,7 @@ function outfitFor(wx, wasCold = false, wet = 0) {
     const views = { orb: 'vOut', fp: 'vMe', crew: 'vMate', cabin: 'vCabin' };
     const pressed = (id, on) => { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); };
     seen = () => { for (const k in views) pressed(views[k], k === trip.view); };
-    for (const v in views) $(views[v]).onclick = () => trip.setView(v);
+    for (const v in views) $(views[v]).onclick = () => v === 'cabin' ? trip.onboard.hatch() : trip.setView(v);
     $('bSound').onclick = () => { trip.sound = !trip.sound; pressed('bSound', trip.sound); };
     addEventListener('keydown', k => { if (k.key === 'Escape' && document.body.classList.contains('aboard')) ashore(); });
     const back = () => { const m = minute().then(tick); trip?.resume(m); }; let hid = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) hid = Date.now(); else if (Date.now() - hid > 1500) back(); else if (trip) trip.last = 0; });

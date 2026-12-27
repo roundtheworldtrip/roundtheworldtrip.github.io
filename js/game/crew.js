@@ -2,7 +2,7 @@
 // а когда паруса настроены, сидит за столиком под ветром, пьёт вино, подливает себе и рулевому, курит.
 // Всё в осях лодки. В своих осях матрос смотрит в +z, правая рука у него со стороны −x.
 'use strict';
-const TBL = { y: .885, z: 1.70 }, SIT = { x: .47, y: .665, z: 1.62 }, MUG = { h: .200, r: .031, y0: .098, d: .072, foot: .034, hold: .058 }, BOT = { h: .300, r: .037 }, RAIL = { x: .34, y: 1.02, z: 2.20 }, DESK = { x: 0, y: .885, z: 1.925 }, MINE = { ...RAIL };   // MUG — бокал: высота, радиус края, дно и глубина чаши, основание, где его держат за ножку; BOT — бутылка. Бокал рулевого: подстаканник на колонке штурвала или столик, MINE — где он сейчас
+const TBL = { y: .885, z: 1.70 }, SIT = { x: .47, y: .665, z: 1.62, hip: .702 }, MUG = { h: .200, r: .031, y0: .098, d: .072, foot: .034, hold: .058 }, BOT = { h: .300, r: .037 }, RAIL = { x: .34, y: 1.02, z: 2.20 }, DESK = { x: 0, y: .885, z: 1.925 }, MINE = { ...RAIL };   // MUG — бокал: высота, радиус края, дно и глубина чаши, основание, где его держат за ножку; BOT — бутылка. Бокал рулевого: подстаканник на колонке штурвала или столик, MINE — где он сейчас
 // Затяжка: пальцы лежат поперёк лица ниже носа, локоть отведён, между губами и пальцами остаётся место (gap).
 // Иначе кисть поднимается к самым глазам, и камера от первого лица оказывается внутри неё.
 const PUFF = { dir: [-.93, .30, .20], gap: .034, hold: [-.004, .004, .146], elbow: [1.10, -.55, .05], fingers: [.20, .26, .75, .85, .50] };
@@ -387,6 +387,21 @@ class Person {
     q.slerp(m.q.copy(this.g.quaternion).invert().multiply(h.q), 1 - m.k);
   }
   grip(v, H, q, s, r) { return v.set(-s * (.022 + r), 0, .062).applyQuaternion(q).negate().add(H); }   // где запястье, если кулак держит предмет радиуса r в точке H
+  // Высота руки над столом. Учитываем ладонь и кончики пальцев, в том числе
+  // при возврате из жеста. На краю доски плавно снимаем ограничение.
+  clearTable(w, q, tmp) {
+    const base = tmp.local.copy(w).applyMatrix4(this.g.matrix);
+    if (base.y < .80 || base.y > 1.14 || base.z < 1.17 || base.z > 2.24 || Math.abs(base.x) > .44) return;
+    const axis = tmp.palm.set(0, 0, 1).applyQuaternion(q).applyQuaternion(this.g.quaternion);
+    let lift = 0;
+    for (let i = 0; i < 3; i++) {
+      const along = i * .084, x = base.x + along * axis.x, z = base.z + along * axis.z;
+      const edge = Math.max(Math.abs(x) - .197, Math.abs(z - TBL.z) - .297);
+      const floor = TBL.y + (i === 0 ? .069 : i === 1 ? .059 : .048);
+      lift = Math.max(lift, (floor - base.y - along * axis.y) * (1 - smooth(.005, .081, edge)));
+    }
+    w.y += lift * smooth(.80, .875, base.y);
+  }
   swing(a, A, w, pole, q, contact, grip, dt) {
     // Ключица следует за локтем. При сильном перегибе разворачиваем кисть вокруг
     // места хвата и ещё раз решаем положение локтя с новым положением запястья.
@@ -396,6 +411,7 @@ class Person {
       rot: new THREE.Quaternion(), inverse: new THREE.Quaternion(), local: new THREE.Vector3()
     });
     if (this.mix) { this.shiftHand(a, w, q); grip *= smooth(.8, 1, this.mix.k); }
+    this.clearTable(w, q, tmp);
     // Сглаживаем цель в осях лодки до решения локтя. Чем ближе
     // к полному хвату, тем меньше запаздывание. При полном хвате
     // центр ладони следует за предметом в том же кадре.
@@ -441,6 +457,11 @@ class Person {
       w.lerp(offset.negate().add(contact),grip);
       this.reach(a, A, w, pole);
     }
+    // Ограничитель угла кисти меняет высоту пальцев. Уточняем
+    // запястье на выходе, когда уже известен окончательный поворот.
+    const height = w.y;
+    this.clearTable(w, q, tmp);
+    if (w.y > height) this.reach(a, A, w, pole);
     previous.rotation.copy(this.g.quaternion).multiply(q).normalize();
     previous.point.copy(w).applyMatrix4(this.g.matrix);
     a.plane.last.copy(a.plane.next);
@@ -577,7 +598,7 @@ class Crew extends Person {
       }
       if (flip && !tug.on && !helm && !sk && this.wk <= 0 && !ea?.busy && !away) { this.side = w; this.wait = 0; }
     }
-    this.wk = clamp(this.wk + (this.want && !tug.on && this.fr <= 0 && !sk && !this.hz && !ea?.busy ? dt / 1.17 : this.want && !sk ? 0 : -dt / 1.26), 0, 1); if (this.line) this.wl += clamp(this.line.side - this.wl, -dt * 2.45, dt * 2.45);
+    this.wk = clamp(this.wk + (this.want && !tug.on && this.fr <= 0 && !sk && !this.hz && !ea?.busy ? dt / 1.52 : this.want && !sk ? 0 : -dt / 1.58), 0, 1); if (this.line) this.wl += clamp(this.line.side - this.wl, -dt * 2.45, dt * 2.45);
     if (this.wk <= 0 && !tug.on) this.k += clamp(this.side - this.k, -dt / 1.47, dt / 1.47);
     this.hz = clamp((this.hz || 0) + (steer && !tug.on && this.fr <= 0 && this.wk <= 0 && !sk && !ea?.busy && !away ? dt : -dt) / 1.05, 0, 1);
     const hz = S(0, 1, this.hz), near = Math.sign(this.k) || 1, rim = this.rimAt(sim, near, dt);
@@ -590,19 +611,31 @@ class Crew extends Person {
     // Встаёт до поворота, обходит стол с носа и только потом садится.
     const across = 1 - Math.abs(this.k), k = Math.sin(this.k * Math.PI / 2), up = S(.02, .38, across);
     // kk: насколько сидит. Когда идёт вниз, посуда остаётся в осях своего места, а тело уходит.
-    const kk = away ? this.k * gl.sit : this.k, across2 = 1 - Math.abs(kk), k2 = Math.sin(kk * Math.PI / 2), up2 = S(.02, .38, across2), aisle2 = S(.08, .5, across2);
-    const su = Math.max(up2, S(.02, .52, wk)), height = this.man ? 1.105 : .97;
+    const kk = away ? this.k * gl.sit : this.k, across2 = 1 - Math.abs(kk), k2 = Math.sin(kk * Math.PI / 2), aisle2 = S(.08, .5, across2);
+    const su = Math.max(S(.08, .51, across2), S(.08, .58, wk)), height = this.man ? 1.105 : .97;
     const g = this.g, st = this.seat, aisle = S(.08, .5, across);
     st.position.set(k * lerp(SIT.x, .25, aisle), lerp(SIT.y, height, up), SIT.z - .435 * aisle);
     st.rotation.y = -k * 1.26; st.updateMatrix();
-    const walk = S(.09, .94, wk), turn = S(.16, .91, wk);
+    // Сначала обе ноги оказываются перед столом, только затем
+    // переносим вес к нужному борту и разворачиваемся к рукоятке.
+    const walk = S(.28, .96, wk), turn = S(.32, .91, wk);
     const step = Math.sin(Math.PI * walk) ** 2 + Math.sin(Math.PI * aisle2) ** 2;
     const shift = this.wl * (1.5 - .5*this.wl*this.wl);
-    g.position.set(lerp(k2 * lerp(SIT.x, .25, aisle2), shift * .195 - .018, walk),
-      lerp(lerp(SIT.y, height, up2), height, S(.02, .53, wk)) - .024 * step,
-      lerp(SIT.z - .435 * aisle2, 1.235, S(.10, .82, wk)));
-    g.rotation.set(0, lerp(-k2 * 1.26, -(Math.sign(k) || 1) * Math.PI - .29 * shift, turn), 0); if (away) gl.place(g.position, g.rotation);
+    const clear = Math.max(S(.02, .44, across2), S(.05, .49, wk));
+    const stand = Math.max(S(.21, .53, across2), S(.22, .58, wk));
+    const along = SIT.z - .423 * clear - .055 * S(.45, .90, across2);
+    g.position.set(lerp(k2 * lerp(SIT.x, .245, S(.16, .60, across2)), shift * .222 - .022, walk),
+      lerp(this.man ? SIT.hip : SIT.y, height, stand) - .009 * step,
+      lerp(along, 1.274, walk));
+    // Уходим от косяка свободным плечом прежде, чем развернуться.
+    g.position.z += .044 * S(.22, .45, wk) * (1 - S(.45, .66, wk));
+    g.rotation.set(0, lerp(-k2 * 1.26 * (1 - .63 * clear), -(Math.sign(k) || 1) * Math.PI - .29 * shift, turn), 0); if (away) gl.place(g.position, g.rotation);
 
+    if (!away && !wk && across > 0) {
+      // Переносим посуду в осях корпуса. При вставании кисти не
+      // должны догонять независимо движущееся место за столом.
+      st.position.copy(g.position); st.rotation.y = g.rotation.y; st.updateMatrix();
+    }
     // цикл: четыре раза глоток и затяжка, потом подливает с сигаретой в зубах; пока идёт, держит всё в руках, а к лебёдке уходит без бокала
     const beat = this.clock % D, cycle = Math.floor(this.clock / D);
     if (beat >= 9.3 && this.restCycle !== cycle) {
@@ -644,6 +677,11 @@ class Crew extends Person {
     if (!wk) this.lastGrip = null;
     if (this.job || this.dir) this.lastGrip = this.job ? this.job.dir : this.dir;
     const action = this.lastGrip || 0;
+    // При стравливании снимаем руку с рукоятки, переносим её над
+    // барабаном и ведём за концом рычага. Другой рукой держим шкот.
+    const release = this.release = clamp((this.release || 0) +
+      (action > 0 && ln && wk > .78 ? dt : -dt) / .42, 0, 1);
+    const lever = S(0, 1, release);
     const grind = ln && ln.choose(this.dir < 0 ? 0 : dt);
     this.crank += ((ln && action < 0 && grind ? 1 : 0) - this.crank) * (1-Math.exp(-dt*8));
     // Тянет руками: перехват за перехватом, помогая корпусом. ho считает проводка, верёвка и ладонь идут вместе.
@@ -658,7 +696,7 @@ class Crew extends Person {
     const reachSide = ln ? this.crank*S(-.49,.97,Math.sin(hh)+.43*Math.cos(hh)*ln.side)*hw : 0;
     this.press = (this.press || 0) + clamp(reachSide-(this.press || 0),-6.8*dt,6.8*dt);
     // На дальней дуге переносим вес вперёд без скольжения ступней.
-    g.position.z -= .058 * W * this.press;
+    g.position.z -= .024 * W * this.press + .019 * hw * lever;
     g.position.x += .026 * W * this.press * shift;
     this.shiftBody(dt);
     // Дотягиваемся до колонки корпусом по мере наклона бутылки.
@@ -671,7 +709,7 @@ class Crew extends Person {
     const life = this.life, ac = this.acts, fo = (1 - lift) * (1 - take) * (1 - drag) * (1 - su); this.sipClose = lift; this.near = Math.max(lift, drag, ea?.near || 0); this.mo = Math.max(lift, drag, teeth, ex, su > .3 ? 1 : 0, ea?.mouth || 0); life.free = fo > .95 && !ea?.busy && !tug.on; this.canCall = Math.max(sip, drag, teeth * fr, ex * fr, ea?.mouth || 0) < .25;
     const brace = load * fo, attention = this.attention = (this.attention || 0) + ((life.focus ? 1 : 0) - (this.attention || 0)) * (1 - Math.exp(-dt * 6));
     const slim = away ? gl.slim : 0, still = away ? 1 - .8 * smooth(.10, .32, gl.down) : 1;      // на трапе и у плиты держится за проём и качается вместе с лодкой
-    const ph = still * clamp(sim.phi, -.6, .6) * (.55 + .26 * brace), cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y); this.torso.rotation.set(-sim.pitch * .5 * cy * still - ph * sy + .05 + (away ? gl.lean : 0) + brace * .14 - (ac ? 0 : sip * .13) + life.tx * (1 - W) + .21 * Math.sin(su * Math.PI) + W * (.34 + .14 * far) - heave * .10 - effort * (.05 + .15 * strain) + (this.forMe ? tip * (this.man ? .16 : .10) : 0) + fa * PL.x, fa * PL.y + (away ? gl.twist : 0) + pass * .65 + hz * near * .16 + (ln ? effort * .13 * turnH * ln.side : 0) + fo * life.yaw * (.14 + attention * .22), ph * cy + fa * PL.z - hz * near * .17 + fo * life.sw * .022 * (1 - brace));
+    const ph = still * clamp(sim.phi, -.6, .6) * (.55 + .26 * brace), cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y); this.torso.rotation.set(-sim.pitch * .5 * cy * still - ph * sy + .05 + (away ? gl.lean : 0) + brace * .14 - (ac ? 0 : sip * .13) + life.tx * (1 - W) + .21 * Math.sin(su * Math.PI) + W * (.31 + .115 * far + .111 * lever) - heave * .10 - effort * (.05 + .15 * strain) + (this.forMe ? tip * (this.man ? .16 : .10) : 0) + fa * PL.x, fa * PL.y + (away ? gl.twist : 0) + pass * .65 + hz * near * .16 + (ln ? effort * .13 * turnH * ln.side : 0) + fo * life.yaw * (.14 + attention * .22), ph * cy + fa * PL.z - hz * near * .17 + fo * life.sw * .022 * (1 - brace));
     life.step(dt, this.aim(me.hp), k * .28 * (1 - W), W); const mo = ac && ac.step(dt, life), dk = ac && !pour && fr > 0 ? ac.sip(c) : null, _q = this._mq || (this._mq = new THREE.Quaternion()), I = this._iq || (this._iq = new THREE.Quaternion());
     // У клипа глотка разные начальная и конечная позы. Уводим
     // его в нейтральное положение до паузы и смены цикла.
@@ -700,7 +738,7 @@ class Crew extends Person {
     const bl = (t * .27) % 1 < .035 ? 1 : 0, shut = Math.max(bl, sip); this.lids.forEach(l => { l.position.y = .135 + (1 - shut) * .016; l.scale.set(1.02, lerp(.55, .95, shut), lerp(.70, .98, shut)); }); this.lip.scale.y = .5 + .5 * S(4.6, 5.0, c) * (1 - S(5.4, 5.9, c)) * (pour ? 0 : 1) + .9 * ex;
     this.rib.forEach((o, i) => { o.rotation.x = .12 + clamp(sim.aws / 14, 0, .7) * (.7 + .3 * Math.sin(t * 7 + i)); o.rotation.z = (i ? -1 : 1) * .10 + .08 * Math.sin(t * 5 + i * 2); });
     // бокал: столик → рот. Бокал и бутылка живут в осях места за столиком и остаются там, пока матрос у лебёдки
-    const mouth = this.lips(V[2], 0, 0, 0), ty = TBL.y - st.position.y, th = this.sipAngle(this.level, sip, lift), m = this.mug, rest = this.stand(V[3].set(-.085, ty, .375), this.slip.mug), held = V[4].set(-.13, .16, .27);
+    const mouth = this.lips(V[2], 0, 0, 0), ty = TBL.y - st.position.y, th = this.sipAngle(this.level, sip, lift), m = this.mug, rest = this.stand(V[3].set(-.085, ty, .375), this.slip.mug), held = V[4].set(-.13, .26, .27);
     this.slipping = this.slip.mug.lengthSq() > 0 && !up && !ea?.on;
     if (lift === 1 || up === 1) this.slip.mug.set(0, 0, 0); else if (this.fr === 1 && me.sp < .5) this.slip.mug.clampLength(0, Math.max(0, this.slip.mug.length() - dt * .22));      // придвигает свой бокал к себе
     const at = V[5].copy(mouth); at.y -= MUG.h * Math.cos(th) - MUG.r * Math.sin(th) * 1; at.z += MUG.h * Math.sin(th) + MUG.r * Math.cos(th); const go = V[6].copy(rest).lerp(at, lift); go.z += .065 * Math.sin(lift * Math.PI); go.y += .038 * Math.sin(lift * Math.PI); go.lerp(held, up); m.position.copy(go); m.rotation.x = -th; m.updateMatrix();
@@ -732,7 +770,7 @@ class Crew extends Person {
     br.x += .048 * grab;
     br.lerp(over, pivot); if (pivot === 1 || up === 1) this.slip.bot.set(0, 0, 0);
     br.y += Math.sin(tip * Math.PI) * .025;
-    br.lerp(held.set(.15, .16, .25), up);
+    br.lerp(held.set(.15, .226, .25), up);
     b.position.copy(br); b.rotation.set(0, pourYaw, bt, 'YXZ'); b.updateMatrix();
     const flow = S(.90, .985, tip);
     this.flowTime = flow && this.jet.visible ? this.flowTime + dt : 0;
@@ -750,7 +788,7 @@ class Crew extends Person {
       if (a.s < 0) { H.set(0, MUG.hold, 0).applyMatrix4(m.matrix); h.rotation.set(-th, .62 + .64 * lift, 0); }
       else {
         const f = Math.max(take, up), target = V[8].set(0, .116, 0).applyMatrix4(b.matrix);
-        H.set(.235, ty + .036, .275).lerp(this.lips(V[2], .088, -.041, .012), drag);
+        H.set(.235, ty + .056, .275).lerp(this.lips(V[2], .088, -.041, .012), drag);
         H.z += .05 * Math.sin(drag * Math.PI); H.lerp(target, f);
         h.rotation.set(lerp(1.35, .35, drag), lerp(-.5, -1.3, drag), 0);
         h.quaternion.slerp(b.quaternion, f);
@@ -766,7 +804,10 @@ class Crew extends Person {
       if (S(0, .3, wk) > 0 && ln) {
         const T = V[2], cr = a.s === -ln.side, up2 = V[8].set(a.s * .20, .12, .20); H.lerp(up2, S(0, .3, wk));
         if (cr && action > 0) {
-          T.set(man ? ln.wx + ln.side * .02 : ln.cx, ln.y0 + (man ? .088 : .10), man ? ln.wz + .142 : ln.cz + .10);
+          ln.leverTip(T);
+          const handover = Math.sin(lever * Math.PI);
+          T.lerp(V[9].set(ln.wx + Math.cos(hh) * .205, ln.y0 + .216, ln.wz - Math.sin(hh) * .205), 1 - lever);
+          T.y += .143 * handover;
         } else if (cr && (action >= 0 || this.crank > .5)) {
           T.set(ln.wx + Math.cos(hh) * .205, ln.y0 + .216, ln.wz - Math.sin(hh) * .205);
         } else {
@@ -801,11 +842,11 @@ class Crew extends Person {
         this.grip(w, H, q, a.s, lerp(r, .012, wn));
         if (wn > 0) {
           const close = wn * (1 - hw);
-          w.lerp(P.g.set(a.s * .206, .125, .202), close);
+          w.lerp(P.g.set(a.s * .172, .173, .169), close);
           if (a.s < 0) w.y += .059 * Math.sin(Math.PI * wn);
           q.slerp(P.e.setFromEuler(h.rotation.set(.16, -a.s * .46, a.s * .32)), close);
         }
-        if (a.s > 0 && gr < 1) { const tb = V[8].set(.255, ty + .039, .218), sm = this.lips(V[2], .004, .002, .010).sub(V[3].copy(P.held).applyQuaternion(q)).add(V[3].set(0, 0, PUFF.gap * drag)); if (mo) tb.lerp(P.g.set(.31 + hv.x * .7, .15 + hv.y * .74, .17 + hv.z), hu); else tb.lerp(P.g.set(.36, ty + .20 + .035 * life.gv + .05 * life.e, .27 + .03 * life.gv), life.ge * fo); tb.lerp(P.g.set(.23, ty + .032, .29), brace); tb.lerp(sm, drag); tb.z += .026 * Math.sin(drag * Math.PI); tb.x += .032 * Math.sin(drag * Math.PI); w.lerp(tb, 1 - gr); }
+        if (a.s > 0 && gr < 1) { const tb = V[8].set(.255, ty + .096, .218), sm = this.lips(V[2], .004, .002, .010).sub(V[3].copy(P.held).applyQuaternion(q)).add(V[3].set(0, 0, PUFF.gap * drag)); if (mo) tb.lerp(P.g.set(.31 + hv.x * .7, .15 + hv.y * .74, .17 + hv.z), hu); else tb.lerp(P.g.set(.36, ty + .20 + .035 * life.gv + .05 * life.e, .27 + .03 * life.gv), life.ge * fo); tb.lerp(P.g.set(.23, ty + .087, .29), brace); tb.lerp(sm, drag); tb.z += .026 * Math.sin(drag * Math.PI); tb.x += .032 * Math.sin(drag * Math.PI); w.lerp(tb, 1 - gr); }
         if (a.s < 0 && this.none > 0) { w.lerp(V[8].set(-.255, ty + .089, .218), this.none); q.slerp(P.rest || (P.rest = new THREE.Quaternion().setFromEuler(new THREE.Euler(.21, .62, -1.27))), this.none); }
         if (a.s < 0 && hu > 0) { w.lerp(P.g.set(-.21 + hv.x * .8, .14 + hv.y * .74, .23 + hv.z), hu); { const o = Math.sin(Math.min(1, hu * 1.6) * Math.PI); w.x -= .05 * o; w.y -= .03 * o; w.z -= .03 * o; } q.slerp(mo.rq, .9 * hu); }      // отпускает ножку бокала вбок, чтобы не задеть чашу, и показывает рукой
         // При подъёме кружки локоть выходит в сторону, прежде чем
@@ -815,15 +856,30 @@ class Crew extends Person {
         const clasp = a.s < 0 ? (1-S(0,.35,hu)) * (1 - this.none) : S(.6,1,gr);
         const grip = clasp * Math.max(1-S(0,.38,wn),S(.57,1,hw));
         const pole = V[4].set(a.s * lerp(lerp(elbow, .75, W), .10, slim), -1, lerp(-.36, -.70, slim));
-        if (a.s < 0) pole.y += .50 * seated;
+        if (a.s < 0) pole.y += 1.14 * Math.max(seated, hz * (1 - su));
+        // Выводим задний локоть вперёд при повороте между столом и рубкой.
+        const passDoor = (1 - S(.50, .79, wk)) * (1 - S(.04, .20, gl?.down || 0)) * su;
+        pole.lerp(V[3].set(a.s * .2, -.70, .29), passDoor);
         if (a.s > 0 && drag > 0 && !take) pole.lerp(V[3].set(...PUFF.elbow), drag * (1 - W));
         if (wk > 0 && ln && a.s === -ln.side) {
           // Крутит с поднятым локтем: на дальней дуге предплечье идёт над барабаном.
           // Не опускает локоть, пока кисть не вернулась на свою сторону лебёдки.
-          this.over = Math.max(this.crank, (this.over || 0) - (this.hw[i].z > ln.wz - .06 ? dt * 3 : 0));
-          pole.lerp(V[3].set(a.s * 1.05, .95, -.05), .6 * this.over * hw);
+          this.over = Math.max(this.crank, lever, (this.over || 0) - (this.hw[i].z > ln.wz - .06 ? dt * 3 : 0));
+          pole.lerp(V[3].set(a.s * 1.05, .95, -.05), (.6 + .19 * lever) * this.over * hw);
         }
-        if (wn > 0) this.overWinch(w, q, wn);
+        if (wn > 0) {
+          // Вторая рука придерживает ходовой конец над крышей рубки.
+          // Сначала поднимаем обе руки, выносим вперёд и лишь затем берёмся.
+          const work = S(.22, .62, wk);
+          if (a.s !== -ln.side) pole.lerp(V[3].set(a.s * 1.12, .48, -.82), work);
+          w.y += .218 * work * (1 - hw);
+          const reach = this.overPt || (this.overPt = new THREE.Vector3());
+          reach.copy(w).applyMatrix4(this.g.matrix);
+          const near = 1 - S(1.02, 1.18, reach.z);
+          w.y += near * Math.max(0, 1.452 - reach.y);
+          pole.y += .63 * work * (1 - hw);
+          this.overWinch(w, q, wn * (a.s === -ln.side ? 1 - lever : 1));
+        }
         if (a.s > 0 && take) {
           // Отводим локоть вокруг оси плечо–запястье, сохраняя точку хвата.
           const axis = V[3].copy(w).sub(A).normalize();
@@ -884,17 +940,26 @@ class Crew extends Person {
         // Та же траектория в обратную сторону, если передумали.
         const f = l.s < 0 ? S(-1,0,this.wl) : S(0,1,this.wl);
         const step = 2*f-1;
-        const x = .126 * step - .007 - l.s * .105;
-        this.stepFoot(foot, wk, front ? .03 : .44, front ? .44 : .90,
-          x, y + .048*4*f*(1-f), 1.29 - l.s * step * .05, .034);
+        const x = .099 * step - .002 - l.s * .084;
+        this.stepFoot(foot, wk, front ? .01 : .20, front ? .23 : .47,
+          side * (front ? .112 : .18), y, 1.178, .053);
+        this.stepFoot(foot, wk, front ? .46 : .68, front ? .71 : .97,
+          x, y + .048*4*f*(1-f), 1.37 - l.s * step * .025, .047);
       } else {
         const first = l.s < 0;
-        this.stepFoot(foot, p, first ? .02 : .18, first ? .18 : .35, first ? -.012 : .22, y, 1.23, .039);
-        this.stepFoot(foot, p, first ? .36 : .50, first ? .50 : .64, first ? -.22 : .012, y, 1.23, .056);
-        this.stepFoot(foot, p, first ? .65 : .82, first ? .82 : .98, -.145 + .03 * l.s, y, 1.70 - .115 * l.s, .039);
+        this.stepFoot(foot, p, first ? .003 : .112, first ? .118 : .235, first ? .052 : .166, y, 1.135, .039);
+        this.stepFoot(foot, p, first ? .36 : .50, first ? .50 : .64, first ? -.166 : -.052, y, 1.135, .056);
+        this.stepFoot(foot, p, first ? .765 : .882, first ? .888 : .997, -.145 + .03 * l.s, y, 1.70 - .115 * l.s, .039);
       }
       if (away) gl.foot(l.s, foot, Crew.pace || (Crew.pace = (...a) => this.stepFoot(...a)));
-      this.plant(l, foot, .13 * l.s + .22 * shift * W, lerp(.29, .08, su));
+      const down = away ? gl.down : 0;
+      const splay = S(.49, .72, down) * (1 - S(.86, 1, down));
+      const rise = su * (1 - S(.28, .54, wk)) * (1 - S(.02, .16, down));
+      // Около лебёдки корпус уже повёрнут, а опорная нога
+      // разворачивается только со следующим шагом.
+      const plant = S(.41, .70, wk) * (1 - S(.77, .97, wk));
+      this.plant(l, foot, l.s * (.13 + .32 * splay) + .22 * shift * W,
+        lerp(.29, .15, su) + .12 * splay + .65 * rise + .69 * plant);
     }
   }
 }

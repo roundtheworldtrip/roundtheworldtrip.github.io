@@ -1,6 +1,7 @@
-// node tools/test-interior.cjs [--standalone] [--cold|--rain]
+// node tools/test-interior.cjs [--standalone] [--cold|--rain] [--all]
 // С настоящими скелетами, посудой и клипами. Без WebGL и загрузки текстур.
 const assert = require('node:assert/strict');
+const clearance = process.env.CLEARANCE && require('./clearance.cjs');
 const { b, c, m, d, g, T, BITE, TBL, TOP, coat } = require('./scene.cjs');
 
 const galley = d.galley, vec = new T.Vector3(), other = vec.clone(), rot = new T.Quaternion();
@@ -12,6 +13,9 @@ function frame(dt) {
   c.update(g.sim, time, dt);
   m.update(g, time, dt);
   b.g.updateMatrixWorld(true);
+  if (clearance) clearance(!galley.on ? d.crew.state : galley.sit > 0 ? 'rise' :
+    galley.down === 0 ? 'serve' : galley.down < 1 ? 'stairs' :
+      galley.turn < 0 ? 'cook' : galley.turn > 0 ? 'wash' : 'store', time);
   if (galley.blade) {
     vec.set(0, 0, .118).applyQuaternion(galley.knife.quaternion).add(galley.knife.position);
     assert.ok(vec.distanceTo(galley.blade.tip) < .001, 'нож оторвался от линии среза');
@@ -40,6 +44,7 @@ function frame(dt) {
       if (Math.abs(vec.x) < .19 && Math.abs(vec.z - TBL.z) < .29)
         assert.ok(vec.y > TBL.y, 'локоть прошёл сквозь стол');
     }
+    if (e.clip === 'stir') clips.add(e.clip);
     const contact = e.clip && BITE[e.clip].m;
     if (!contact || e.ct < contact[0] || e.ct > contact[1]) continue;
     const h = e.hand1(e.meal.F.by === 'fork' ? 1 : -1), k = h.s > 0 ? 'Left' : 'Right';
@@ -52,7 +57,10 @@ function frame(dt) {
 m.sit = m.has = true;
 m.level = .6;
 for (let n = 0; n < 120; n++) frame(1 / 24);
-for (const [key, side, fps] of [['borsch', 1, 24], ['apple', -1, 30], ['eggs', 1, 30], ['board', -1, 24]]) {
+const menu = [['borsch', 1, 24], ['apple', -1, 30], ['eggs', 1, 30], ['board', -1, 24]];
+if (process.argv.includes('--all')) menu.push(['oats', 1, 24], ['syrniki', -1, 24],
+  ['penne', 1, 24], ['fish', -1, 24], ['pelmeni', 1, 24], ['sandwich', -1, 24]);
+for (const [key, side, fps] of menu) {
   g.sim.awa = -side;
   for (let n = 0; n < 9 * fps && c.k !== side; n++) frame(1 / fps);
   assert.equal(c.k, side);
@@ -62,5 +70,5 @@ for (const [key, side, fps] of [['borsch', 1, 24], ['apple', -1, 30], ['eggs', 1
   assert.ok(m.has && c.mug.visible && c.bot.visible, 'напитки не вернулись на стол');
 }
 assert.ok(cooks && cuts && climbs);
-assert.deepEqual([...clips].sort(), ['bite1', 'bite2', 'bite3', 'fork1', 'fork2', 'pick1', 'pick2', 'spoon']);
-console.log('Камбуз, трап и еда проверены', coat, Math.round(time), 'секунд симуляции');
+assert.deepEqual([...clips].sort(), ['bite1', 'bite2', 'bite3', 'fork1', 'fork2', 'pick1', 'pick2', 'spoon', 'stir']);
+console.log('Камбуз, трап и еда проверены', coat, menu.length, 'блюд,', Math.round(time), 'секунд симуляции');

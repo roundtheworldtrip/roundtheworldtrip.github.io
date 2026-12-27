@@ -37,7 +37,7 @@ class Skipper extends Person {
     const c = this.edge || (this.edge = new THREE.Vector3()), side = Math.sign(this.g.position.x) || 1;
     c.set(0, 0, .10).applyQuaternion(q).add(w).applyMatrix4(this.g.matrix);
     const level = 1 - smooth(.05, .15, Math.abs(c.y - TBL.y)), along = 1 - smooth(.31, .40, Math.abs(c.z - TBL.z));
-    const push = Math.max(0, .29 - c.x * side) * level * along * f;
+    const push = Math.max(0, .312 - c.x * side) * level * along * f;
     if (push) w.add(c.set(side * push, 0, 0).transformDirection(this.gi).multiplyScalar(push));
   }
   // Ладонь держится за одно место обода и едут они вместе. Уехала далеко — рука перехватывает обод с другой стороны, вторая в это время держит.
@@ -172,10 +172,10 @@ class Skipper extends Person {
       const leanRate = clamp(Math.max(...this.gap)+.02,-.06,.2)*14;
       this.bend = clamp(this.bend+leanRate*Math.min(dt,.05),0,.45)*Math.exp(-4.2*k*dt);
     }
-    const around = S(0, .35, sk), lower = S(.62, 1, sk);
-    const trail = S(.30, .85, sk), stride = S(.15, .46, sk) * (1 - S(.53, .84, sk));
-    g.position.set(lerp(G.side * (man ? .02 : .13), bench * (.47 + .074 * stride), around) + SD.x * side,
-      lerp(man ? 1.12 : 1.10, man ? .665 : .70, lower) + .088 * stride,
+    const around = S(0, .35, sk), lower = S(.59, .98, sk);
+    const trail = S(.30, .94, sk), stride = S(.15, .46, sk) * (1 - S(.53, .84, sk));
+    g.position.set(lerp(G.side * (man ? .02 : .13), bench * (.47 + .144 * stride), around) + SD.x * side,
+      lerp(man ? 1.12 : 1.10, man ? SIT.hip : .70, lower) + .088 * stride,
       lerp(2.84 - nz - (man ? .12 * k : .12) * reach, 1.84, trail) + SD.z * side);
     g.rotation.set(0, this.F + Math.PI + SD.yaw * side, 0);
     if (!this.acts && man && Acts.load()) { this.acts = new Acts(); this.life.real = true; this.gu = [{ g: 0, up: false }, { g: 0, up: false }]; }
@@ -248,7 +248,7 @@ class Skipper extends Person {
         R.addScaledVector(x, s * .05 * rim.up); R.z -= .031 * rim.up;
         q.slerp(P.lap[s < 0 ? 0 : 1],lap);
         this.grip(w,R,q,s,.015);
-        w.lerp(y.set(s * .192, .105, .276), lap); w.lerp(y.set(s * .218, .156, .17), lap * cross);   // встаёт и садится: руки прижаты, чтобы не зацепить столик
+        w.lerp(y.set(s * .168, .083, .138), lap); w.lerp(y.set(s * .185, .156, .142), lap * cross);   // встаёт и садится: руки прижаты, чтобы не зацепить столик
        
         let f = (1 - lap) * (1 - .75 * rim.up);
         if (pull > 0) { q.slerp(P.e.setFromEuler(h.rotation.set(-.1, -s * .3, 0)), pull); this.grip(y, z.copy(ln.H).applyMatrix4(this.gi), q, s, .012); w.lerp(y, pull); f = Math.max(f, pull); }
@@ -304,19 +304,24 @@ class Skipper extends Person {
       const outer = l.s === -bench, y = man ? .322 : .30;
       const F = V[11].set(-l.s * .116 + side * .106, y, 2.64 + l.s * .035);
       if (outer) {
-        // Первую ступню выносим вбок ещё за штурвалом,
-        // затем поднимаем на скамью снаружи обода.
-        this.stepFoot(F, sk, .01, .20, bench * .43, y + .10, 2.62, .046);
-        this.stepFoot(F, sk, .20, .37, bench * .49, y + .346, 2.36, .053);
-        this.stepFoot(F, sk, .54, .75, bench * .32, y, 2.125, .024);
-        this.stepFoot(F, sk, .78, .985, bench * .197, y, 1.68, .022);
+        // Поднимаем ботинок до переноса через кромку. Ступаем на
+        // скамью за ободом, переставляем ногу и спускаемся в проход.
+        this.stepFoot(F, sk, .01, .145, bench * .205, y + .37, 2.815, .047);
+        this.stepFoot(F, sk, .11, .26, bench * .472, y + .36, 2.674, .036);
+        this.stepFoot(F, sk, .31, .48, bench * .475, y + .36, 2.138, .042);
+        this.stepFoot(F, sk, .55, .69, bench * .185, y + .372, 2.084, .047);
+        this.stepFoot(F, sk, .67, .81, bench * .201, y, 2.076, .025);
+        this.stepFoot(F, sk, .81, .985, bench * .197, y, 1.68, .022);
       } else {
-        this.stepFoot(F, sk, .32, .48, bench * .33, y, 2.48, .052);
-        this.stepFoot(F, sk, .48, .66, bench * .204, y, 1.95, .049);
+        this.stepFoot(F, sk, .32, .48, bench * .108, y, 2.48, .052);
+        this.stepFoot(F, sk, .48, .68, bench * .143, y, 2.048, .049);
+        this.stepFoot(F, sk, .83, 1, bench * .204, y, 1.95, .03);
       }
       // Внутреннее колено обходит обод, наружное смотрит в корму,
       // пока ступня не опустится ниже края столешницы.
-      const bend = outer ? -2.5 * S(.53,.68,sk) * (1 - S(.78,.97,sk)) : .45 * S(.32,.43,sk) * (1 - S(.50,.62,sk));
+      const bend = outer
+        ? 1.23 * S(.005, .102, sk) * (1 - S(.24, .38, sk)) - 2.5 * S(.53, .68, sk) * (1 - S(.78, .97, sk))
+        : .45 * S(.32, .43, sk) * (1 - S(.50, .62, sk));
       this.plant(l, F, l.s * .13, .14 + bend);
     }
   }

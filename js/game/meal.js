@@ -149,7 +149,7 @@ class Eater {
     if (!this.clip) {
       const talk = p.life.say || p.quiet; this.wait -= dt; this.look += ((talk || this.wait > .5 ? .15 : .8) - this.look) * (1 - Math.exp(-dt * 5));
       if (M.pocket && done) { this.to('stow'); return; }
-      if (this.wait <= 0 && (!talk || this.wait < -9) && !(M.pocket && !calm)) {
+      if (this.wait <= 0 && this.chew < .92 && (!talk || this.wait < -9) && !(M.pocket && !calm)) {
         const list = CLIPS[by], pick = list.filter(n => n !== this.last); this.clip = by === 'spoon' && M.count > 0 && M.count % 4 === 0 && !M.stirred ? 'stir' : pick[Math.random() * pick.length | 0] || list[0]; M.stirred = this.clip === 'stir';
         this.last = this.clip; this.ct = 0; this.bitten = this.scooped = false; this.aimFood(M);
         for (const h of this.hands) if (h.mode === 'clip') this.setClip(h);
@@ -159,7 +159,7 @@ class Eater {
       if (B.f && m && !this.scooped && t > B.f[1] - .12) { this.scooped = true; M.take(); if (M.crumb) { M.crumb.scale.setScalar(.9 + .2 * Math.random()); if (by === 'pick') { p.g.add(M.crumb); R.tool = 'crumb'; R.mix = 1; } } }
       if (m) {
         const open = smooth(m[0] - .34, m[0] - .04, t), shut = by === 'bite' ? smooth(m[0] + .02, m[1] - .02, t) : smooth((m[0] + m[1]) / 2 - .05, m[1], t);
-        this.gape = open * (1 - shut); this.mouth = t > m[0] - .3 && t < m[1] + 1.1 ? 1 : Math.max(0, this.mouth - dt * 3); this.near = smooth(m[0] - .75, m[0] - .05, t) * (1 - smooth(m[1], m[1] + .7, t)); this.look = lerp(.8, .1, this.near);
+        this.gape = open * (1 - shut); this.mouth = smooth(m[0] - .34, m[0] - .08, t) * (1 - smooth(m[1] + .55, m[1] + .9, t)); this.near = smooth(m[0] - .75, m[0] - .05, t) * (1 - smooth(m[1], m[1] + .7, t)); this.look = lerp(.8, .1, this.near);
         if (!this.bitten && t > (by === 'bite' ? m[0] + .10 : lerp(m[0], m[1], .7))) { this.bitten = true; this.chew = by === 'spoon' ? rnd(1.2, 2) : rnd(2.6, 3.8); this.chewT = 0; if (by === 'bite') { this.nibble(M); M.left = Math.max(0, M.left - 1 / M.F.n); } else if (M.crumb) { M.crumb.visible = false; if (by === 'pick') R.tool = null; } }
       }
       if (t >= Math.min(B.r + .15, (c.n - 1) / 20)) { this.clip = null;
@@ -221,7 +221,7 @@ class Eater {
   // Наклон корпуса и головы: запись плюс общий наклон над тарелкой.
   body(q, part, much = 1) {              // much: от первого лица кланяемся тарелке меньше
     const k = smooth(0, 1, this.k) * much, r = this.q[6]; if (!k && Math.abs(this.lean) < 1e-4) return;
-    q.multiply(r.setFromAxisAngle(this.v[0].set(1, 0, 0), part === 'T' ? this.lean * much : this.look * .22 * k - this.lean * .2 * much));
+    q.multiply(r.setFromAxisAngle(this.v[0].set(1, 0, 0), part === 'T' ? this.lean * much * .82 : this.look * .22 * k - this.lean * .17 * much));
     if (this.clip) { const c = Acts.clips[this.clip], o = this.pose(this.clip, this.ct), e = smooth(0, .35, this.ct) * (1 - smooth((c.n - 1) / 20 - .5, (c.n - 1) / 20, this.ct)) * (this.meal?.pocket ? .4 : this.clip[0] === 'p' ? .45 : part === 'T' ? .68 : .85); q.multiply(r.slerpQuaternions(this.I, o[part], e * k)); }
   }
   pose(name, t) {
@@ -256,6 +256,13 @@ class Eater {
     // на месте касания запись дрожит на пару сантиметров: у рта держим точно, в тарелке оставляем половину движения
     if (a[1] === b[1] && a[1] !== 'rest') tip.lerp(this.spotFor(h, H, a[1], v[8]), a[1] === 'mouth' ? 1 : .55);
     if (a[1] === 'food' && b[1] === 'food') tip.y = Math.max(tip.y, this.spotFor(h, H, 'food', v[8]).y);
+    // Отводим прибор от бортика вверх, прежде чем поднести его ко рту.
+    // На самой тарелке и у губ оставляем опорные точки исходного клипа.
+    if (!this.meal.pocket && own && B.f && B.m && a[1] !== b[1]) {
+      const arc = Math.sin(Math.PI * u);
+      if (a[1] === 'food' && b[1] === 'mouth') tip.y += (name === 'spoon' ? .043 : .026) * arc;
+      if (a[1] === 'mouth' && b[1] === 'rest') tip.z += .028 * arc;
+    }
     this.wrist(h, H, tip, out);
     return tip;
   }
@@ -292,9 +299,14 @@ class Eater {
       // Сгибаем руку со стороны скамьи и обходим край столешницы.
       // К концу каждого движения пальцы всё ещё попадают в точку хвата.
       const k = smooth(0, 1, h.k);
-      if (pole && h.mode !== 'dish') pole.lerp(this.v[3].set(h.s, .22, -.34), k);
+      const center = this.v[4].copy(w).applyMatrix4(this.p.g.matrix);
+      // Ведём локоть над столом у тарелки и опускаем ближе к боку,
+      // когда прибор уже поднят. Это работает и для свободной руки.
+      if (pole && h.mode !== 'dish') {
+        const up = smooth(.98, 1.16, center.y);
+        pole.lerp(this.v[3].set(h.s * .95, .07 - .72 * up, -.46), k);
+      }
       if (h.mode && (h.mode !== 'dish' || this.state === 'take' || this.state === 'eat')) {
-        const center = this.v[4].copy(w).applyMatrix4(this.p.g.matrix);
         const fingers = this.v[5].set(0, 0, .125).applyQuaternion(q).applyQuaternion(this.p.g.quaternion);
         const x = Math.min(Math.abs(center.x), Math.abs(center.x + fingers.x));
         const z = Math.min(Math.abs(center.z - TBL.z), Math.abs(center.z + fingers.z - TBL.z));

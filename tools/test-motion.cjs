@@ -1,6 +1,7 @@
 // node tools/test-motion.cjs [--standalone | --cold | --rain]
 // Палуба, обе роли, вид от первого лица. Для камбуза и еды см. test-interior.cjs.
 const assert = require('node:assert/strict');
+const clearance = process.env.CLEARANCE && require('./clearance.cjs');
 const { b, c, m, d, g, T, WHEEL, TBL, Acts, Game, Swap, Watch, Onboard, camera, Day, coat } = require('./scene.cjs');
 const s = g.sim, dt = 1 / 30;
 Object.setPrototypeOf(g, Game.prototype);
@@ -47,6 +48,8 @@ function check(p, action) {
       const {x, y, z} = pos;
       if (Math.abs(x) < .197 && Math.abs(z - TBL.z) < .297)
         assert.ok(y > TBL.y + .012 || y < TBL.y - .055, 'столешница ' + where);
+      if (joint === 'Foot' && Math.abs(x) > .32 && Math.abs(x) < .62 && z > .9 && z < 3.2)
+        assert.ok(y > .566, 'стопа в скамье ' + where);
       if (joint.includes('Leg')) {
         const rim = Math.hypot(Math.hypot(x, y - WHEEL.y) - WHEEL.r, z - WHEEL.z);
         assert.ok(rim > .06, 'колено или бедро на ободе ' + where);
@@ -69,6 +72,7 @@ function run(action, seconds, before) {
     g.onboard.face(g.eyes === 'sheets');
     c.update(s, time, dt); m.update(g, time, dt);
     b.g.updateMatrixWorld(true); g.camera(dt);
+    if (clearance) clearance(action, i * dt);
     for (const p of [c, m]) check(p, action);
     const viewer = g.eyes === 'sheets' ? c : m;
     assert.ok(g.cam.projectionMatrix.elements.every(Number.isFinite));
@@ -110,6 +114,24 @@ m.level = .9; m.drink(); run('Сергей у штурвала', 17);
 g.helm = 'me'; run('возвращение', 20); assert.equal(g.eyes, 'sheets');
 for (const state of ['tug', 'winch', 'stopper', 'serve', 'pour', 'sheets-drink', 'sheets-smoke', 'helm-drink', 'helm-smoke'])
   assert.ok(seen.has(state), 'не дождались действия ' + state);
+
+// Проигрываем каждый разговорный клип на обеих моделях. Фиксируем
+// выбор записи и начало реплики, сохраняя обычное смешивание поз.
+m.smokes = c.smokes = false;
+m.sit = true;
+run('к разговору', 6);
+c.quiet = true;
+c.clock = 0;
+for (const name of ['idle1', 'idle2', 'idle3', 'talk1', 'talk2', 'talk3', 'talk4', 'hands1', 'hands2', 'yes', 'laugh']) {
+  const mode = name.startsWith('idle') ? 'idle' : name === 'yes' ? 'hear' : name === 'laugh' ? 'laugh' : 'say';
+  for (const p of [c, m]) {
+    Object.assign(p.life, { say: mode === 'say', hear: mode === 'hear', laugh: mode === 'laugh' });
+    p.acts.mode = mode;
+    p.acts.go(name, 0);
+  }
+  run(name, (Acts.clips[name].n - 2) / 20);
+  for (const p of [c, m]) assert.equal(p.acts.name, name);
+}
 
 // Две ночные вахты подряд, затем утреннее возвращение на палубу.
 if (Day) {

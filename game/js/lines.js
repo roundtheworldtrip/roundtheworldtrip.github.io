@@ -10,13 +10,13 @@ class Line {
     this.g = game; this.side = side; this.k = side > 0 ? 'm' : 'j'; this.prop = side > 0 ? 'sheet' : 'jib'; this.name = side > 0 ? 'гика-шкот' : 'стаксель-шкот';
     this.s = 0; this.back = false; this.pay = 0; this.open = false; this.ease = false; this.ang = .9; this.drum = 0; this.lev = 0; this.act = 0; this.held = null; this.who = 'me'; this.H = new THREE.Vector3(0, 1.3, 1); this.busy = 0;
     this.soft = side > 0 ? [.62, 1.15] : [.38, .85];      // при какой тяге рука начинает уступать и при какой уже не справляется
-    this.grind = false; this.dwell = 0; this.ho = 0; this.hk = 0; this.surge = 0;
-    this.cx = side > 0 ? .56 : -.385; this.wx = side > 0 ? .47 : -.55; this.wz = .74; this.y0 = 1.285;
+    this.grind = false; this.dwell = 0; this.ho = 0; this.hk = 0; this.surge = 0; this.releaseTime = 0;
+    this.cx = side * .373; this.wx = side > 0 ? .47 : -.55; this.wz = .74; this.y0 = 1.285;
     const G = this.grp = new THREE.Group(), M = game.boat.M; game.boat.g.add(G);
     const add = (geo, mat, x, y, z, p) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (p || G).add(m); return m; };
     const paint = new THREE.MeshStandardMaterial({ color: col[0], roughness: .45 }), steel = new THREE.MeshStandardMaterial({ color: 0xc3c8cc, roughness: .26, metalness: 1 });
     // стопор: корпус, щёки, рычаг
-    this.cz = .24; add(new THREE.BoxGeometry(.056, .066, .19), M.black, this.cx, this.y0 + .036, this.cz); for (const s of [-1, 1]) add(new THREE.BoxGeometry(.004, .080, .20), steel, this.cx + s * .031, this.y0 + .040, this.cz);
+    this.cz = .554; add(new THREE.BoxGeometry(.056, .066, .19), M.black, this.cx, this.y0 + .036, this.cz); for (const s of [-1, 1]) add(new THREE.BoxGeometry(.004, .080, .20), steel, this.cx + s * .031, this.y0 + .040, this.cz);
     this.lever = new THREE.Group(); this.lever.position.set(this.cx, this.y0 + .078, this.cz - .080); G.add(this.lever); add(new THREE.BoxGeometry(.046, .020, .175), paint, 0, .010, .086, this.lever); const tip = add(new THREE.CylinderGeometry(.015, .015, .056, 16), paint, 0, .014, .176, this.lever); tip.rotation.z = Math.PI / 2;
     // направляющий блок на крыше
     const blk = add(new THREE.CylinderGeometry(.040, .040, .030, 22), M.black, this.cx - side * .035, 1.325, -.255); blk.rotation.y = 0; add(new THREE.CylinderGeometry(.012, .012, .040, 12), steel, this.cx - side * .035, 1.325, -.255);
@@ -65,7 +65,7 @@ class Line {
     this.ease = dir > 0;
     if (this.ease) this.open = false;
     if (dir < 0) {
-      if (this.choose(dt)) { this.crank(dt * 7 / (1 + .2 * this.load)); return; }
+      if (this.choose(dt)) { this.crank(dt * 5.65 / (1 + .20 * this.load)); return; }
       // Перехват за перехватом: одна рука тянет, вторая возвращается к барабану.
       // Верёвка проходит ровно столько, сколько прошла ладонь. Тугая идёт медленнее.
       const was = this.stroke();
@@ -77,7 +77,7 @@ class Line {
   // Где на натянутой верёвке ладонь: u = 0 у барабана, u = 1 у груди. Верёвка идёт над краем рубки.
   pull(out, u) {
     const k = lerp(.35, 1, u);
-    out.set(this.wx - this.side * .40, 1.395, .995).lerp(this.D0 || (this.D0 = new THREE.Vector3(this.wx, this.y0 + .09, this.wz)), 1 - k);
+    out.set(this.wx - this.side * .40, 1.477, 1.071).lerp(this.D0 || (this.D0 = new THREE.Vector3(this.wx, this.y0 + .09, this.wz)), 1 - k);
     out.y -= .05 * (1 - Math.min(1, this.load * 2)) * Math.sin(k * 3.1); return out;
   }
   grab(w) { this.held = w; this.who = 'me'; this.ease = false; this.va = null; if (w === 'tail') { this.s = clamp(this.s, 0, .1); this.act = 1; } }
@@ -86,17 +86,30 @@ class Line {
     const v = dy / 240; if (v > 0) this.haul(v); else { this.s = Math.max(0, this.s + v); if (this.free) this.give(-v * PULL * 1.6); }
   }
   release() { this.held = null; }
+  leverTip(out) {
+    // Конец рычага в осях лодки. Ту же точку используют рука и попадание мышью.
+    const a = -1.42 * this.lev, sn = Math.sin(a), cs = Math.cos(a);
+    return out.set(this.cx,
+        this.lever.position.y + .014 * cs - .176 * sn, this.lever.position.z + .014 * sn + .176 * cs);
+  }
   run(dt) {                               // стопор открыт: шкот уходит сам
+    const crew = this.who === 'crew' && !this.tug;
+    this.releaseTime = crew && this.ease ? Math.min(.95, this.releaseTime + dt) : 0;
+    // Матрос сначала переносит руку через барабан. Запоминаем и короткие
+    // нажатия: в первые доли секунды верёвка идёт медленнее под ладонью.
+    const free = this.free || this.tug?.works && this.tug.dir > 0;
+    const goal = free ? (crew && this.ease ? smooth(.31, .75, this.releaseTime) : 1) : 0;
+    this.lev += (goal - this.lev) * -Math.expm1(-(crew ? 12 : 18) * dt);
     this.busy -= dt; if (this.free && this.held !== 'tail' && this.busy <= 0 && (this.act < .9 || this.who === 'crew')) {
       this.surge += dt * 6.6; const slip = this.who === 'crew' ? .35 + 2.05 * Math.max(0, Math.sin(this.surge)) : 1;
-      this.give(dt * slip * (.07 + .27 * Math.min(this.load, 1.2)));
+      this.give(dt * slip * (.07 + .27 * Math.min(this.load, 1.2)) * (crew ? lerp(.19, 1, this.lev) : 1));
     }
     if (!this.held) { this.act = Math.max(0, this.act - dt * 1.6); if (!this.act) { this.s = 0; this.back = false; } }
   }
   // Точка хвата в осях яхты общая для проводки и скелета.
   tail(out) {
     const e = this.s * this.s * (3 - 2 * this.s);
-    return out.set(this.wx - this.side * .267, lerp(1.406, 1.35, e), lerp(.837, .94, e));
+    return out.set(this.wx - this.side * .267, lerp(1.475, 1.449, e), lerp(.945, 1.03, e));
   }
   path(on) {
     const P = [], g = this.g, sd = this.side, y0 = this.y0, V = (x, y, z) => P.push(new THREE.Vector3(x, y, z)), rr = .0605, cx = this.wx, cz = this.wz;
@@ -118,7 +131,7 @@ class Line {
   }
   update(dt, fp) {
     const g = this.g, sim = g.sim, C = g.cam, on = this.side > 0 || sim.jibK > .04; this.mesh.visible = on;
-    const tug = this.tug; this.lev += ((this.free || tug?.works && tug.dir > 0 ? 1 : 0) - this.lev) * Math.min(1, dt * 14); this.lever.rotation.x = -1.95 * this.lev; this.dr.rotation.y = -this.drum; this.han.rotation.y = -this.ang;
+    const tug = this.tug; this.lever.rotation.x = -1.42 * this.lev; this.dr.rotation.y = -this.drum; this.han.rotation.y = -this.ang;
     this.a = (this.a || 0) + (((fp && g.eyes !== 'sheets' || this.who === 'crew') && this.act > .25 ? 1 : 0) - (this.a || 0)) * Math.min(1, dt * 9);
     if (tug) this.a = 0;
     const raw = this.path(), N = this.SEG, R = this.RAD, L = [0]; for (let i = 1; i < raw.length; i++) L.push(L[i - 1] + raw[i].distanceTo(raw[i - 1]));
@@ -128,7 +141,7 @@ class Line {
     for (let i = 0; i <= N; i++) { t.copy(pts[Math.min(N, i + 1)]).sub(pts[Math.max(0, i - 1)]).normalize(); if (Math.abs(t.y) < .97) a.crossVectors(t, up).normalize(); else a.addScaledVector(t, -a.dot(t)).normalize(); b.crossVectors(a, t); for (let j = 0; j <= R; j++) { const w = j / R * Math.PI * 2, c = Math.cos(w), s = Math.sin(w), nx = a.x * c + b.x * s, ny = a.y * c + b.y * s, nz = a.z * c + b.z * s; p.setXYZ(q, pts[i].x + nx * r, pts[i].y + ny * r, pts[i].z + nz * r); nm.setXYZ(q, nx, ny, nz); uv.setXY(q, j / R, len[i] * 2.2 + this.pay * .8); q++; } }
     p.needsUpdate = nm.needsUpdate = uv.needsUpdate = true;
     const sc = v => { const k = v.applyMatrix4(g.boat.g.matrixWorld).project(C); return k.z < 1 ? [(k.x * .5 + .5) * innerWidth, (.5 - k.y * .5) * innerHeight] : [-9e3, -9e3]; };
-    const h = this.han.rotation.y; this.scr = { on: fp && on, lever: sc(new THREE.Vector3(this.cx, this.y0 + .11, this.cz + .03)), winch: sc(new THREE.Vector3(this.wx, this.y0 + .10, this.wz)), grip: sc(new THREE.Vector3(this.wx + Math.cos(h) * .205, this.y0 + .22, this.wz - Math.sin(h) * .205)), tail: pts.filter((_, i) => i > N * .70 && i % 4 === 0).map(v => sc(v.clone())) };
+    const h = this.han.rotation.y; this.scr = { on: fp && on, lever: sc(this.leverTip(new THREE.Vector3())), winch: sc(new THREE.Vector3(this.wx, this.y0 + .10, this.wz)), grip: sc(new THREE.Vector3(this.wx + Math.cos(h) * .205, this.y0 + .22, this.wz - Math.sin(h) * .205)), tail: pts.filter((_, i) => i > N * .70 && i % 4 === 0).map(v => sc(v.clone())) };
   }
   hit(x, y) {
     const s = this.scr; if (!s || !s.on) return null; const d = p => Math.hypot(x - p[0], y - p[1]), k = matchMedia('(pointer:coarse)').matches ? 1.4 : 1;

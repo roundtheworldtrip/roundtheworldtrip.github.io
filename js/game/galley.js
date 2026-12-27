@@ -5,10 +5,10 @@
 const SHELF = [.45, .66, .46];              // куда смотрят, когда ставят и берут посуду на тумбе
 const TOP = .574;                          // верх тумб в кают-компании
 // Термос не задевает кран у мойки, кружки стоят за конфоркой.
-const FLASK_AT = [.482, TOP, .664], CUPS_AT = [-.535, TOP, .786];
+const FLASK_AT = [.482, TOP, .664], CUPS_AT = [-.548, TOP, .762];
 const RIM_HEIGHT = .053;                    // пальцы обхватывают край посуды сверху
 const STOVE = { x: -.555, z: .62 }, BOARD = { x: -.54, z: .62 }, SINK = { x: .674, z: .57 };
-const WAY = [[1.185, 1.105], [1.10, 1.135], [.95, 1.165], [.79, 1.09], [.69, .93], [.59, .78], [.50, .665]];      // путь таза по трапу: z, y
+const WAY = [[1.142, 1.105], [1.045, 1.14], [.89, 1.171], [.65, 1.113], [.462, .958], [.415, .796], [.419, .665]];      // путь таза по трапу: z, y
 const CARRY = { fist: [.15, .10, .28], dish: [.105, .16, .33] };        // что в руках при ходьбе: место низа предмета в осях фигуры, x со знаком руки
 
 class Galley {
@@ -36,7 +36,7 @@ class Galley {
         s.uniforms.hole = u; s.uniforms.off = off;
         s.vertexShader = 'uniform vec3 off; varying vec3 holeP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nholeP = position + off;');
         s.fragmentShader = 'uniform float hole; varying vec3 holeP;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' +
-          (deck ? 'if (hole > .5 && holeP.z > -.5 && abs(holeP.x) < .62) discard;' : 'if (hole > .5 && holeP.y > .545 && (holeP.y > 1.22 && holeP.z < .925 ? abs(holeP.x) < ' + HATCH.x + ' && holeP.z > ' + HATCH.z + ' : abs(holeP.x) < .212 && holeP.z > .45)) discard;'));
+          (deck ? 'if (hole > .5 && holeP.z > -.5 && abs(holeP.x) < .62) discard;' : 'if (hole > .5 && holeP.y > .545 && (holeP.y > 1.22 && holeP.z < .925 ? abs(holeP.x) < ' + HATCH.x + ' && holeP.z > ' + HATCH.z + ' : abs(holeP.x) < ' + HATCH.jamb + ' && holeP.z > .45)) discard;'));
       };
     }
   }
@@ -135,13 +135,13 @@ class Galley {
   // --- сценарии ---
   *wait(t) { for (let s = 0; s < t; s += this.dt) yield; }
   *turnTo(name, to, t) { const a = this[name]; for (let s = 0; s < t;) { s += this.dt; this[name] = lerp(a, to, smooth(0, 1, s / t)); yield; } this[name] = to; }
-  *steps(name, to, t) { const a = this[name]; for (let s = 0; s < t;) { s += this.dt; const u = clamp(s / t, 0, 1); this[name] = lerp(a, to, u + .06 * Math.sin(2 * Math.PI * (1 - u))); yield; } this[name] = to; }
+  *steps(name, to, t) { const a = this[name]; for (let s = 0; s < t;) { s += this.dt; const u = clamp(s / t, 0, 1); this[name] = lerp(a, to, u - Math.sin(2 * Math.PI * u) / (2 * Math.PI) * .78); yield; } this[name] = to; }
   *clearWay() { for (let s = 0; s < 14 && this.d.inWay?.(); s += this.dt) yield; }
-  *descend(t = 3.7) { this.look(null); this.nodTo = .30; this.leanTo = .06; yield* this.clearWay(); yield* this.steps('down', 1, t); this.nodTo = 0; this.leanTo = 0; }
-  *climb(t = 3.7) { yield* this.clearWay(); this.look(null); this.nodTo = .10; this.leanTo = .10; yield* this.steps('down', 0, t); this.leanTo = 0; }
+  *descend(t = 4.65) { this.look(null); this.nodTo = .30; this.leanTo = .06; yield* this.clearWay(); yield* this.steps('down', 1, t); this.nodTo = 0; this.leanTo = 0; }
+  *climb(t = 4.65) { yield* this.clearWay(); this.look(null); this.nodTo = .10; this.leanTo = .10; yield* this.steps('down', 0, t); this.leanTo = 0; }
   look(p) { if (p) { this.focus.set(...p); this.seeTo = 1; } else this.seeTo = 0; }
 
-  *rise() { this.want = 1; yield; while (this.b.crew.wk > 0 || this.b.crew.tug.on) yield; this.hands.forEach(h => this.set(h, { type: 'free' }, 1.2)); yield* this.turnTo('sit', 0, 1.55); }
+  *rise() { this.want = 1; yield; while (this.b.crew.wk > 0 || this.b.crew.tug.on) yield; this.hands.forEach(h => this.set(h, { type: 'free' }, 1.2)); yield* this.turnTo('sit', 0, 1.96); }
   // Со столика: бутылка в левую руку, бокалы в правую. С кем сидит за столом, тот отдаёт и свой.
   *gather(all) {
     const { crew: c, me: m } = this.b, [L, R] = this.hands; yield* this.rise();
@@ -178,14 +178,14 @@ class Galley {
     if (mine && m.sit && m.sp === 1 && !m.has) { this.leanTo = .72; this.put(R, [DESK.x, DESK.y, DESK.z], .9); yield* this.wait(.95); m.desk = null; Object.assign(MINE, DESK); m.has = true; m.act = null; }
     this.drop(R, null); this.free(R); this.taken = null; this.b.cleared = false; this.leanTo = 0; this.look(null); this.nodTo = 0; yield* this.wait(.45);
   }
-  *back() { this.want = this.taken ? 1 : 0; for (const h of this.hands) this.set(h, null, .9); yield* this.turnTo('sit', 1, 1.6); }
+  *back() { this.want = this.taken ? 1 : 0; for (const h of this.hands) this.set(h, null, .9); yield* this.turnTo('sit', 1, 1.96); }
 
   *meal(key, mine, call) {
     const { me: m } = this.b, side = Math.sign(this.b.crew.k) || 1, hot = FARE[key].by !== 'bite' && key !== 'board'; for (const o of this.dirty) o.removeFromParent(); this.dirty = [];
     yield* this.gather(true); yield* this.descend(); yield* this.stow();
     let dishes = [];
     if (!this.hurry) {
-      yield* this.turnTo('turn', -1, 1.0);
+      yield* this.turnTo('turn', -1, 1.18);
       const M = new Fare(key), pot = M.F.by === 'spoon' ? this.pot : this.pan, tool = hot ? pot : this.chop; dishes = [M]; this.fresh = [M];
       M.g.visible = true; M.food.visible = false; M.g.position.set(-.71, TOP, .372); for (const n in M.tools) M.tools[n].visible = false; this.show(M.g);
       const extra = mine ? new Fare(mine) : null; if (extra) { this.fresh.push(extra); extra.g.visible = true; extra.food.visible = false; extra.g.position.set(-.525, TOP + .001, .372); for (const n in extra.tools) extra.tools[n].visible = false; this.show(extra.g); }
@@ -226,7 +226,7 @@ class Galley {
       for (const [h, M] of pair) { for (const e of [D.crew, D.me]) if (e.meal === M) e.gone(); this.grab(h, M.g, 'dish', true, M); this.hold(h); } for (const h of this.hands) if (!h.items.length) this.free(h); this.leanTo = 0; yield* this.wait(.6);
     }
     yield* this.descend(); for (const o of this.dirty) o.removeFromParent(); this.dirty = [];
-    if (list.length) { yield* this.turnTo('turn', 1, .95); this.leanTo = .42; this.nodTo = .35; this.hands.forEach((h, i) => { if (h.items.length) this.put(h, [SINK.x - .02 + i * .02, TOP + .003 + i * .014, SINK.z + (i ? -.03 : .03)], .9); }); yield* this.wait(.95); for (const h of this.hands) { for (const i of h.items) this.dirty.push(i.o); this.drop(h, this.root); this.free(h); } this.leanTo = 0; yield* this.wait(.3); }
+    if (list.length) { yield* this.turnTo('turn', 1, 1.18); this.leanTo = .42; this.nodTo = .35; this.hands.forEach((h, i) => { if (h.items.length) this.put(h, [SINK.x - .02 + i * .02, TOP + .003 + i * .014, SINK.z + (i ? -.03 : .03)], .9); }); yield* this.wait(.95); for (const h of this.hands) { for (const i of h.items) this.dirty.push(i.o); this.drop(h, this.root); this.free(h); } this.leanTo = 0; yield* this.wait(.3); }
     this.swapDrink(kind); if (list.length) yield* this.turnTo('turn', 0, .95);
     yield* this.pick(); yield* this.climb(); yield* this.serveDrinks(); yield* this.back();
   }
@@ -249,9 +249,20 @@ class Galley {
     const grip = { p: new THREE.Vector3(), axis }; const aim = () => { axis.set(.52, .82, -.20 + (C.z - tip.z) * 1.2).normalize(); grip.p.copy(tip).addScaledVector(axis, .205); };
     aim(); this.utensil(this.spoon, tip, axis, false); this.leanTo = .27; this.nodTo = .30; this.look([STOVE.x, TOP + .06, STOVE.z]); this.stick(R, grip, .9); this.pull(L, tool, .8); yield* this.wait(.92); this.use = { h: R, tip, axis };
     for (let t = 0; t < time + waited && !this.hurry; t += this.dt) {
-      this.heat = Math.min(1, this.heat + this.dt / 2); const a = t * 3.3, r = (.045 + .015 * Math.sin(t * .9)) * smooth(0, .5, t), toss = tool === this.pan ? smooth(.0, .15, t % 6.3 - 4.6) * (1 - smooth(.9, 1.1, t % 6.3 - 4.6)) : 0, sh = toss * Math.sin(t * 13);
+      this.heat = Math.min(1, this.heat + this.dt / 2);
+      // Чередуем размешивание по кругу и проход вдоль стенки.
+      // Перед встряхиванием сковороды лопатка уже поднята.
+      const a = t * 2.85 + .48 * Math.sin(1.7 * t), phase = t % 6.3 - 4.6;
+      const r = (.042 + .014 * Math.sin(t * .9)) * smooth(0, .5, t);
+      const toss = tool === this.pan ? smooth(0, .28, phase) * (1 - smooth(.84, 1.14, phase)) : 0;
+      const sh = toss * Math.sin(phase * 11);
+      const lift = tool === this.pan ? smooth(-.38, .05, phase) * (1 - smooth(1.09, 1.52, phase)) : 0;
       tool.position.set(base.x + .022 * sh, base.y + .012 * toss, base.z); if (this.stuff) { this.stuff.position.x = STOVE.x + .022 * sh; this.stuff.position.y = base.y + (tool === this.pot ? .030 : .004) + .012 * toss; if (tool === this.pot) this.stuff.rotation.y = -t * .5; else this.stuff.rotation.y = .25 * Math.sin(t * .7); }
-      tip.set(C.x + Math.cos(a) * r * (1 - toss), C.y + (tool === this.pot ? .012 : 0) + .10 * toss, C.z + Math.sin(a) * r * (1 - toss) - .05 * toss); aim();
+      tip.set(C.x + Math.cos(a) * r * (1 - lift),
+        C.y + (tool === this.pot ? .012 : 0) + .10 * lift + .006 * (1 - Math.cos(a)),
+        C.z + Math.sin(a) * r * (1 - lift) - .05 * lift);
+      this.leanTo = .264 + .027 * Math.sin(a) - .04 * lift;
+      aim();
       // выглядывает из люка: на рулевого и на воду
       const out = t % 8 > 5.8; this.nodTo = out ? .22 : .30; this.yawTo = out ? .85 : 0; this.seeTo = out ? 0 : 1;
       if (!called && t > time - 3) { called = 1; if (!m.sit) { call?.(); waited = 8; } } if (called && waited && m.sit && m.dn === 1) waited = Math.min(waited, Math.max(0, t - time) + .5);
@@ -274,7 +285,9 @@ class Galley {
       tip.set(BOARD.x - .06 + .032 * Math.sin(2 * Math.PI * u), y + .041 * (1 - cut),
         BOARD.z - .034 - .022 * Math.cos(slice * .92)).lerp(rest, 1 - entry);
       axis.set(1, entry * (.10 + .14 * (1 - cut)), -.08 * entry).normalize(); aim();
-      const out = t % 6 > 4.6; this.nodTo = out ? .24 : .36; this.yawTo = out ? .7 : 0; this.seeTo = out ? 0 : 1;
+      // Во время реза взгляд остаётся на лезвии.
+      this.nodTo = .32 + .045 * cut;
+      this.leanTo = .283 + .025 * cut;
       if (!called && t > time - 3) { called = 1; if (!m.sit) { call?.(); waited = 6; } } if (called && waited && m.sit && m.dn === 1) waited = Math.min(waited, Math.max(0, t - time) + .5);
       yield;
     }
@@ -288,14 +301,24 @@ class Galley {
     }
     this.blade = null;
   }
+  *portion(food, size, duration) {
+    const start = food.scale.x;
+    for (let t = 0; t < duration;) {
+      t += this.dt;
+      food.scale.setScalar(lerp(start, size, smooth(0, duration, t)));
+      yield;
+    }
+  }
   *dishUp(D, tool, hot, last) {           // со сковороды на тарелку
     const [L, R] = this.hands, P = D.g.position, F = D.food; F.visible = true; F.scale.setScalar(.01); this.show(D.g); this.look([P.x, P.y, P.z]); this.nodTo = .34; this.leanTo = .35;
     for (let n = 0; n < 2; n++) {
       if (hot && this.use) {
         const { tip, axis } = this.use, a = tip.clone(), b = new THREE.Vector3(P.x, TOP + .075, P.z), c = new THREE.Vector3(STOVE.x, TOP + .08, STOVE.z);
-        const g = R.goal.grip, go = function* (from, to, t) { for (let s = 0; s < t; s += this.dt) { const u = smooth(0, 1, s / t); tip.lerpVectors(from, to, u); tip.y += (tool === this.pot ? .138 : .067) * Math.sin(Math.PI * u); axis.set(.52, .82, .10).normalize(); g.p.copy(tip).addScaledVector(axis, .205); yield; } }.bind(this);
-        yield* go(a, c, .3); yield* go(c, b, .55); F.scale.setScalar(n ? 1 : .62); yield* this.wait(.12); yield* go(b, c, .45); if (this.stuff && last) this.stuff.scale.multiplyScalar(n ? .01 : .7);
-      } else { this.press(R, new THREE.Vector3(BOARD.x, TOP + .11, BOARD.z - .03), .45); yield* this.wait(.45); this.press(R, new THREE.Vector3(P.x, TOP + .075, P.z), .5); yield* this.wait(.5); F.scale.setScalar(n ? 1 : .7); yield* this.wait(.1); }
+        const g = R.goal.grip, go = function* (from, to, t) { for (let s = 0; s < t; s += this.dt) { const u = smooth(0, 1, s / t); tip.lerpVectors(from, to, u);
+          tip.y += (tool === this.pot ? .157 : .084) * Math.sin(Math.PI * u);
+          axis.set(.46, .84, .10).normalize(); g.p.copy(tip).addScaledVector(axis, .205); yield; } }.bind(this);
+        yield* go(a, c, .3); yield* go(c, b, .55); yield* this.portion(F, n ? 1 : .62, .28); yield* go(b, c, .45); if (this.stuff && last) this.stuff.scale.multiplyScalar(n ? .01 : .7);
+      } else { this.press(R, new THREE.Vector3(BOARD.x, TOP + .11, BOARD.z - .03), .45); yield* this.wait(.45); this.press(R, new THREE.Vector3(P.x, TOP + .075, P.z), .5); yield* this.wait(.5); yield* this.portion(F, n ? 1 : .7, .28); }
     }
     for (const k in D.tools) D.tools[k].visible = true; if (last) { this.use = null; this.stuff?.removeFromParent(); this.free(L); }
   }
@@ -354,6 +377,19 @@ class Galley {
       const touch = h.goal.carry ? 1 - f : f;
       pole.lerp(this.v[3].set(-h.s * .18, .46, -.85), low * turn * smooth(0, .56, touch));
     }
+    if (low > 0) {
+      // У шкафа кисть идёт поверх бортика и разворачивается
+      // внутрь раньше локтя. Проходим на расстоянии от косяка.
+      const pos = this.v[2].copy(w).applyMatrix4(this.b.crew.g.matrix);
+      const near = low * smooth(.268, .412, Math.abs(pos.x));
+      pos.z -= near * Math.max(0, pos.z - .681);
+      pos.y += near * Math.max(0, TOP + .106 - pos.y);
+      w.copy(pos).applyMatrix4(this.b.crew.gi);
+      if (pole && h.s * this.turn < 0) {
+        const back = low * turn;
+        pole.lerp(this.v[3].set(-h.s * .27, h.goal?.type === 'dish' ? .11 : -.16, -.8), back);
+      }
+    }
     if (this.sit > 0) {
       const pos = this.v[2].copy(w).applyMatrix4(this.b.crew.g.matrix);
       const near = (1 - smooth(.23, .33, Math.abs(pos.x))) * smooth(1.25, 1.4, pos.z);
@@ -406,10 +442,7 @@ class Galley {
   get twist() { return .72 * this.slim; }
   place(p, r) {                           // таз фигуры: от прохода у столика по трапу вниз
     if (this.sit > 0) {
-      // Сначала выходим из-за стола и только затем выпрямляем ноги.
-      const rise = 1 - this.sit;
-      p.z += .07 * this.lean - .435 * (smooth(.02, .39, rise) - smooth(.08, .5, rise));
-      p.y -= .44 * (smooth(.02, .38, rise) - smooth(.13, .47, rise));
+      p.z += .07 * this.lean;
       return;
     }
     const N = WAY.length - 1, u = clamp(this.down, 0, 1) * N, i = Math.min(N - 1, Math.floor(u)), t = u - i, W = j => WAY[clamp(j, 0, N)], cat = n => { const [a, b, c, d] = [W(i - 1)[n], W(i)[n], W(i + 1)[n], W(i + 2)[n]]; return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); };
@@ -417,20 +450,39 @@ class Galley {
     // тумбы, чтобы достать до дальней тарелки и пройти под подволоком.
     const tn = this.turn, low = smooth(.85, 1, this.down);
     const reach = smooth(.04, .38, this.lean), turn = Math.abs(tn);
-    const bend = low * lerp(.089 * reach, .199, turn) +
+    const bend = low * lerp(.089 * reach, .217, turn) +
       (1 - this.down) * .076 * smooth(.14, .50, this.lean);
-    p.set(tn * lerp(-.095, .097, reach), cat(1) - bend, cat(0) + .015 * turn + .021 * this.lean * (1 - this.down));
+    p.set(tn * lerp(-.095, .062, reach), cat(1) - bend, cat(0) + .006 * turn + .021 * this.lean * (1 - this.down));
     r.y = tn * Math.PI / 2;
   }
   foot(s, F, step) {                      // s: 1 левая, −1 правая; F уже стоит там, где стоя у столика
-    if (this.sit > 0 && s * this.b.crew.k > 0) {
-      const t = smooth(.08, .71, 1 - this.sit);
-      F.x += s * .10 * 4 * t * (1 - t); F.z -= .19 * 4 * t * (1 - t);
+    const d = this.down;
+    if (d <= 0) return;
+    // Стоим лицом к кокпиту. На спуске сначала отводим пятку
+    // от края верхней ступени. При подъёме тот же шаг идёт обратно.
+    if (s < 0) {
+      step(F, d, .012, .18, -.083, .655, .815, .255);
+      step(F, d, .42, .57, -.083, .288, .598, .155);
+      step(F, d, .74, .88, -.096, -.104, .363, .057);
+    } else {
+      step(F, d, .16, .37, .073, .477, .686, .34);
+      step(F, d, .58, .731, .084, .11, .511, .093);
+      step(F, d, .87, .998, .105, -.104, .355, .036);
     }
-    const d = this.down; if (d > 0) {
-      if (s < 0) { step(F, d, .02, .17, -.075, .65, .755, .24); step(F, d, .42, .57, -.09, .281, .64, .06); step(F, d, .75, .87, -.10, -.104, .52, .04); }
-      else { step(F, d, .18, .40, .075, .466, .70, .33); step(F, d, .59, .73, .09, .096, .575, .05); step(F, d, .86, .99, .10, -.104, .50, .03); }
+    // Приставляем носок на переднюю часть проступи, чтобы он
+    // не оказался под следующей ступенью, когда опускается пятка.
+    const inset = s < 0 ? smooth(.39, .475, d) * (1 - smooth(.72, .87, d))
+      : smooth(.245, .322, d) * (1 - smooth(.72, .93, d));
+    F.z -= .096 * inset;
+    if (s > 0) {
+      F.z -= .051 * smooth(.24, .326, d) * (1 - smooth(.57, .70, d));
+      F.z -= .042 * smooth(.84, .915, d) * (1 - smooth(.93, 1, d));
     }
-    const t = this.turn; if (t) { const a = Math.abs(t), k = Math.sign(t); if (s * k > 0) step(F, a, .02, .55, k * .03, -.104, .40, .05); else step(F, a, .40, .98, k * .02, -.104, .60, .05); }
+    const t = this.turn;
+    if (t) {
+      const a = Math.abs(t), k = Math.sign(t);
+      if (s * k > 0) step(F, a, .015, .52, k * .035, -.104, .336, .042);
+      else step(F, a, .44, .99, k * .018, -.104, .455, .048);
+    }
   }
 }
