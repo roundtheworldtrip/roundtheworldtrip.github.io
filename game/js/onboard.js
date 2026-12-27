@@ -155,6 +155,7 @@ class Onboard {
     // взгляд к рабочей руке, на подаче — к чаше бокала.
     let yaw = Math.atan2(-v.x, -v.z), pitch = clamp(Math.asin(v.y) - (own ? .07 : .23), own ? -.36 : -.75, .12);
     const line = c.line;
+    if (c.sipClose) pitch = lerp(pitch, Math.max(pitch, -.055), c.sipClose);
     if (line && c.wk > 0) {
       const t = smooth(.25, .92, c.wk);
       v.set(line.wx, line.y0 + .14, line.wz + .06);
@@ -191,14 +192,22 @@ class Onboard {
     const tip = clamp(this.pitch + this.autoPitch, own ? lerp(-.66, -.84, Math.max(c.wk, dine)) : -1.43, 1.34), lean = own ? .09 * smooth(.2, .66, -tip) * (1 - c.wk) * (1 - back) : 0;
     C.quaternion.copy(g.boat.g.quaternion).slerp(this.flat, .63);
     C.quaternion.multiply(this.flat.setFromEuler(this.euler.set(tip, this.yaw + this.autoYaw, 0)));
-    // Пока сигарета у губ, пальцы в трёх сантиметрах от глаз. Отводим камеру назад,
-    // чтобы ближняя граница кадра не разрезала кисть.
-    if (back) { v.set(Math.sin(yaw), 0, Math.cos(yaw)); eye.addScaledVector(v, .115 * back); eye.y += .012 * back; }
+    // Пальцы и край кружки подходят вплотную к губам. Отступаем по оси
+    // головы, а не по направлению взгляда на шкот или на собеседника.
+    if (back) {
+      if (m) v.set(0, 0, -1).applyQuaternion(m.D.Head).applyQuaternion(c.g.quaternion);
+      else v.set(Math.sin(yaw), 0, Math.cos(yaw));
+      eye.addScaledVector(v, (.105 - .030 * (c.sipClose || 0)) * back);
+      eye.y += .012 * back;
+    }
     if (lean) { const f = c.g.rotation.y; eye.x += Math.sin(f) * lean; eye.z += Math.cos(f) * lean; }
     if (own && c.tug.k) { v.set(-Math.sin(yaw), -.25, -Math.cos(yaw)); eye.addScaledVector(v, .13 * c.tug.k); }      // тянет сидя: в кадре только кисть и предплечье
     C.position.copy(eye).applyMatrix4(g.boat.g.matrixWorld); this.at = eye.y;
-    C.near = .036;
-    C.fov = g.snap ? this.zoom : lerp(C.fov, this.zoom, 1 - Math.exp(-dt * 12));
+    C.near = lerp(.036, .018, c.near || 0);
+    // В портретной ориентации оставляем в кадре обе руки. Явное
+    // приближение пальцами по-прежнему управляет углом обзора.
+    const fov = this.zoom + 13 * smooth(1, .52, C.aspect) * smooth(42, 76, this.zoom);
+    C.fov = g.snap ? fov : lerp(C.fov, fov, 1 - Math.exp(-dt * 12));
     g.snap = false;
   }
   look(dt) {

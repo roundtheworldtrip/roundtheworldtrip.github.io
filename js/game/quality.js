@@ -2,6 +2,15 @@
 // Разные пороги вверх и вниз, чтобы размер буфера не менялся туда-сюда.
 // Если уменьшение не помогло, возвращаем чёткость и позже проверяем ещё раз.
 class RenderScale {
+  // У телефона с DPR 3 даже два полноэкранных буфера с MSAA могут
+  // занять десятки мегабайт. Ограничиваем только 3D, текст остаётся чётким.
+  static mobile() { return matchMedia('(pointer:coarse)').matches && Math.min(innerWidth, innerHeight) <= 1024; }
+  static limit() {
+    const dpr = devicePixelRatio || 1;
+    return RenderScale.mobile()
+      ? Math.min(dpr, 1.5, Math.max(.8, Math.sqrt(900000 / (innerWidth * innerHeight))))
+      : Math.min(dpr, 2);
+  }
   constructor(max) { this.max = max; this.samples = []; this.cool = 0; this.fast = 0; this.retry = 12; this.need = 4; this.rose = false; }
   sample(q, dt) {
     if (!(dt > 0) || dt > .5) return q;

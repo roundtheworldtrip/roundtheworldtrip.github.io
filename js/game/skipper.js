@@ -172,9 +172,9 @@ class Skipper extends Person {
       const leanRate = clamp(Math.max(...this.gap)+.02,-.06,.2)*14;
       this.bend = clamp(this.bend+leanRate*Math.min(dt,.05),0,.45)*Math.exp(-4.2*k*dt);
     }
-    const around = S(.03, .4, sk), lower = S(.62, 1, sk);
+    const around = S(0, .35, sk), lower = S(.62, 1, sk);
     const trail = S(.30, .85, sk), stride = S(.15, .46, sk) * (1 - S(.53, .84, sk));
-    g.position.set(lerp(G.side * (man ? .02 : .13), bench * .47, around) + SD.x * side,
+    g.position.set(lerp(G.side * (man ? .02 : .13), bench * (.47 + .074 * stride), around) + SD.x * side,
       lerp(man ? 1.12 : 1.10, man ? .665 : .70, lower) + .088 * stride,
       lerp(2.84 - nz - (man ? .12 * k : .12) * reach, 1.84, trail) + SD.z * side);
     g.rotation.set(0, this.F + Math.PI + SD.yaw * side, 0);
@@ -256,7 +256,7 @@ class Skipper extends Person {
         const gs = (s < 0 ? wag : wagL) * (1 - pull), up = 1 - (1 - gs) * (1 - hold); if (up > 0) {
           const Q = P.u, U = P.g, of = hold / (hold + gs * (1 - hold)), via = 4*up*(1-up)*k, hv = pl && (s < 0 ? pl.r : pl.l);
           if (pl) { Q.slerpQuaternions(q, s < 0 ? pl.rq : pl.lq, .9); U.set(s * lerp(.25, .27, k) + hv.x * .75, Math.max(lerp(.20, .31, k), lerp(.16, .19, k) + hv.y * .74), lerp(.30, .22, k) + hv.z); } else { Q.copy(P.talk[0]); U.set(s * .27, .29 + .035 * k + .035 * life.gv + .05 * life.e, .34); }
-          if (hold > 0) { const E = P.e; if (s < 0) { E.setFromEuler(h.rotation.set(-th, .43 + .82 * carry, 0)); this.grip(y, z.set(0, MUG.hold, 0).applyMatrix4(m.matrix).applyMatrix4(this.gi), E, s, .005); } else { E.copy(P.smoke); this.lips(y, .004, .002, .010).sub(z.copy(P.held).applyQuaternion(E)); y.z += PUFF.gap; } Q.slerp(E, of); U.lerp(y, of); }
+          if (hold > 0) { const E = P.e; if (s < 0) { E.setFromEuler(h.rotation.set(-th, .43 + .82 * carry, 0)); this.grip(y, z.set(0, MUG.hold, 0).applyMatrix4(m.matrix).applyMatrix4(this.gi), E, s, this.cup ? .031 : .005); } else { E.copy(P.smoke); this.lips(y, .004, .002, .010).sub(z.copy(P.held).applyQuaternion(E)); y.z += PUFF.gap; } Q.slerp(E, of); U.lerp(y, of); }
           // Единая дуга вокруг края стола. Кисть не останавливается
           // в промежуточной позе и не разгоняется повторно к бокалу.
           q.slerp(Q,up);
@@ -275,10 +275,16 @@ class Skipper extends Person {
         const contact = glass ? V[9].set(0, MUG.hold, 0).applyMatrix4(m.matrix).applyMatrix4(this.gi) : R;
         const grip = glass ? S(.72,1,hold) : 1-S(0,.56,Math.max(up,lap,pull));
         const pole = V[4].set(s * lerp(.75, .47, lap), -1, -.36); if (s > 0 && drag > 0) pole.lerp(V[3].set(...PUFF.elbow), drag);
+        if (s < 0 && arm > 0) {
+          // Кружка у противоположного края стола. Поднимаем локоть
+          // до того, как запястье пройдёт над столешницей.
+          const out = k * S(0, .60, arm);
+          pole.x -= 1.15 * out; pole.y += 1.49 * out;
+        }
         const tg = tug.on && tug.hand(a, w, q); if (tg) { this.swing(a, A, w, pole, q, tg.at, tg.grip, dt); this.gap[s < 0 ? 0 : 1] = a.gap - .06; h.position.copy(w); h.quaternion.copy(q); tug.after(a); continue; }
-        const eh = ea && ea.hand(a, w, q, contact, grip);
+        const eh = ea && ea.hand(a, w, q, contact, grip, pole);
         this.swing(a, A, w, pole, q, eh ? eh.at : contact, eh ? eh.grip : grip, dt); this.gap[s < 0 ? 0 : 1] = a.gap; h.position.copy(w); h.quaternion.copy(q);
-        const cig = s > 0 && this.lit > .5 && !teeth; this.fingers(a.k, cig || s > 0 && drag > 0 ? PUFF.fingers : [.22, .25, .30, .34, .10], cig ? [.62, .70, 1.0, 1.05, .45] : [.92, .98, 1.02, 1.05, .45], f);
+        const cig = s > 0 && this.lit > .5 && !teeth; this.fingers(a.k, cig || s > 0 && drag > 0 ? PUFF.fingers : [.22, .25, .30, .34, .10], cig ? [.62, .70, 1.0, 1.05, .45] : glass && this.cup ? [.72, .76, .80, .82, .45] : [.92, .98, 1.02, 1.05, .45], f);
         if (cig) this.cigaretteGrip(a, q);
         if (eh) ea.after(a, w, q, dt);
         continue;
@@ -298,12 +304,20 @@ class Skipper extends Person {
       const outer = l.s === -bench, y = man ? .322 : .30;
       const F = V[11].set(-l.s * .116 + side * .106, y, 2.64 + l.s * .035);
       if (outer) {
-        this.stepFoot(F, sk, .01, .34, bench * .47, y + .346, 2.39, .14);
-        this.stepFoot(F, sk, .61, .98, bench * .197, y, 1.68, .14);
+        // Первую ступню выносим вбок ещё за штурвалом,
+        // затем поднимаем на скамью снаружи обода.
+        this.stepFoot(F, sk, .01, .20, bench * .43, y + .10, 2.62, .046);
+        this.stepFoot(F, sk, .20, .37, bench * .49, y + .346, 2.36, .053);
+        this.stepFoot(F, sk, .54, .75, bench * .32, y, 2.125, .024);
+        this.stepFoot(F, sk, .78, .985, bench * .197, y, 1.68, .022);
       } else {
-        this.stepFoot(F, sk, .34, .61, bench * .204, y, 1.95, .09);
+        this.stepFoot(F, sk, .32, .48, bench * .33, y, 2.48, .052);
+        this.stepFoot(F, sk, .48, .66, bench * .204, y, 1.95, .049);
       }
-      this.plant(l, F, l.s * .13, .14);
+      // Внутреннее колено обходит обод, наружное смотрит в корму,
+      // пока ступня не опустится ниже края столешницы.
+      const bend = outer ? -2.5 * S(.53,.68,sk) * (1 - S(.78,.97,sk)) : .45 * S(.32,.43,sk) * (1 - S(.50,.62,sk));
+      this.plant(l, F, l.s * .13, .14 + bend);
     }
   }
 }

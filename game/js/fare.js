@@ -26,7 +26,7 @@ class Fare {
   static get(path) {
     const C = Fare.cache || (Fare.cache = {}); if (C[path]) return C[path];
     const D = path.split('.').reduce((o, k) => o && o[k], self.FOOD), F = FARE[path.split('.')[0]], up = F?.mid || 0;
-    const raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), u16 = s => new Uint16Array(raw(s).buffer), deq = q => Float32Array.from(u16(q.d), x => q.lo + x / 65535 * (q.hi - q.lo));
+    const raw = Man.bytes, deq = Man.unpack;
     const tex = (u, srgb) => { const t = new THREE.Texture(), im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; }; im.src = u; t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     return C[path] = D.map(p => {
       const g = new THREE.BufferGeometry();

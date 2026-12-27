@@ -47,7 +47,11 @@ class Day {
     c.update = () => this.pose(c); T.talk.mute(.1); T.talk.who = null; T.talk.left = 0;
   }
   rise() {
-    const T = this.T, c = T.boat.crew; c.update = c.run; c.off = false; this.asleep = null; c.bot.visible = c.mug.visible = true; c.g.rotation.set(0, 0, 0); c.g.visible = c.seat.visible = c.smoke.visible = true; for (const a of c.arm) a.plane = a.motion = null; T.me.has = false; T.me.level = 0; T.talk.wait = 8; if (this.cover) this.cover.visible = false;
+    const T = this.T, c = T.boat.crew;
+    // На ночь lay подменил метод только у этого экземпляра.
+    // Снова используем Crew.prototype.update при выходе на вахту.
+    delete c.update;
+    c.off = false; this.asleep = null; c.bot.visible = c.mug.visible = true; c.g.rotation.set(0, 0, 0); c.g.visible = c.seat.visible = c.smoke.visible = true; for (const a of c.arm) a.plane = a.motion = null; T.me.has = false; T.me.level = 0; T.talk.wait = 8; if (this.cover) this.cover.visible = false;
     if (T.view === 'cabin') T.setView('orb'); T.onview?.();
   }
   // Спит на левом диване каюты на боку, лицом к столу, колени согнуты, до груди укрыт пледом.
