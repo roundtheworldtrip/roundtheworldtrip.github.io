@@ -3,6 +3,7 @@
 'use strict';
 const LESSONS = [0];                      // Talk спрашивает, идёт ли урок. Уроков здесь нет.
 SKIES.live = { name: '', az: 0, el: 10, zen: [0, 0, 0], hor: [0, 0, 0], glow: [0, 0, 0], sun: [1, 1, 1], power: 1, cloud: .5, deep: [0, 0, 0], sss: [0, 0, 0], exp: 1 };
+const CLOSE = { a: 1.78, e: .33, la: 1.35, le: .16 };      // кокпит вблизи: угол от кормы и подъём, с наветра и под ветром
 const mix3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
 
 // Свет по высоте солнца и погоде. Вода отражает то же небо.
@@ -59,7 +60,18 @@ class Trip extends Game {
   releaseInput() { this.main.release(); this.jibR.release(); }
   setView(v) {
     if (this.day.asleep && v === (this.day.asleep === 'me' ? 'fp' : 'crew')) v = this.view === 'cabin' && this.onboard.leaving ? 'orb' : 'cabin';      // чьими глазами смотрим, тот спит
-    if (v === this.view) return; const was = this.view; this.snap = true; this.lift = 0; this.onboard.mode(v, was); this.view = v; this.look.ty = this.look.y = 0; this.look.tp = LOOK; if (v === 'orb') { this.orbPsi = this.sim.psi; this.orb.y = this.face(); } this.onview?.(); }
+    if (v === this.view) return; const was = this.view; this.snap = true; this.lift = 0; this.onboard.mode(v, was); this.view = v; this.close = v === 'deck' ? { side: this.sim.boom > 0 ? -1 : 1, y: 0, p: 0, k: 1, v: {} } : null; this.look.ty = this.look.y = 0; this.look.tp = LOOK; if (v === 'orb') { this.orbPsi = this.sim.psi; this.orb.y = this.face(); } this.onview?.(); }
+  // Кокпит вблизи: оба в кадре, сбоку и чуть сверху. Сначала с наветренного борта, повторное нажатие переводит камеру за кормой на другой борт.
+  // Под ветром на пути стоят грот и гик, поэтому там камера ниже и ближе к корме.
+  across() { this.close.side *= -1; }
+  cockpit(dt) {
+    const S = this.sim, b = this.boat, C = this.cam, me = b.me.hp, down = this.dining.galley.on && this.dining.galley.down > .3, mate = this.day.asleep || down ? { x: -.4, y: 1.35, z: 1.65 } : b.crew.hp, D = this.close, V = this.cv || (this.cv = [0, 1].map(() => new THREE.Vector3()));
+    const lee = smooth(.05, .4, S.boom * D.side), to = { x: (me.x + mate.x) / 2, y0: (me.y + mate.y) / 2 - .42, z: (me.z + mate.z) / 2, w: Math.hypot(me.x - mate.x, me.z - mate.z) / 2 + .8, a: D.side * lerp(CLOSE.a, CLOSE.la, lee), e: lerp(CLOSE.e, CLOSE.le, lee) };      // a: угол от кормы
+    for (const k in to) { if (D.v[k] === undefined) { D[k] = to[k]; D.v[k] = 0; continue; } const n = Math.ceil(dt / .02), q = dt / n, w = 2; for (let i = 0; i < n; i++) { D.v[k] += (w * w * (to[k] - D[k]) - 2 * w * D.v[k]) * q; D[k] += D.v[k] * q; } }
+    C.fov = lerp(46, 34, smooth(.6, 1.3, C.aspect)); const t = Math.tan(C.fov * RAD / 2), r = Math.max(1.12 / t, D.w / t / C.aspect) * D.k, a = D.a + D.y - this.orbPsi, e = clamp(D.e + D.p, .02, 1.3);
+    const T = V[0].set(D.x, D.y0, D.z).applyMatrix4(b.g.matrixWorld), p = V[1].set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(r).add(T);
+    p.y = Math.max(p.y, waveH(p.x, p.z, this.t) + .5, bed(p.x, p.z) + 1.2); C.position.copy(p); C.lookAt(T); C.near = .5; C.updateProjectionMatrix(); C.updateMatrixWorld(true);
+  }
   // Снаружи смотрим на яхту с кормы, а у «Звезды» так, чтобы кинотеатр был за яхтой.
   face() {
     const F = this.frameF; if (!F || !TV.near(F)) return .75; const p = F.xz(TVER.lon - 6 / TVER.kx, TVER.lat - 150 / TVER.ky), dx = this.sim.x - p[0], dz = this.sim.z - p[1]; return Math.hypot(dx, dz) < 480 ? Math.atan2(dx, dz) + this.sim.psi + .2 : .75;
@@ -82,7 +94,7 @@ class Trip extends Game {
       const x = e.clientX - d.x, y = e.clientY - d.y;
       d.x = e.clientX; d.y = e.clientY; d.distance += Math.hypot(x, y);
       if (P.size > 1) { if (before) this.near(before / gap()); return; }
-      if (this.eyes === 'helm') { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, DOWN, 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else { this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); }
+      if (this.eyes === 'helm') { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, DOWN, 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else if (this.close) { this.close.y -= x * .005; this.close.p = clamp(this.close.p + y * .004, -.4, 1); } else { this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); }
     });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) c.addEventListener(n, e => {
       const d = P.get(e.pointerId); P.delete(e.pointerId);
@@ -92,7 +104,7 @@ class Trip extends Game {
     for (const n of ['keydown', 'keyup']) addEventListener(n, e => { if (this.view === 'cabin' || n === 'keyup') this.keys[e.code] = n === 'keydown'; });      // по каюте можно пройтись
     c.addEventListener('wheel', e => { e.preventDefault(); this.near(1 + e.deltaY * .001); }, { passive: false });
   }
-  near(k) { if (this.eyes === 'helm') this.fov = clamp(this.fov * k, 24, 86); else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom * k, 36, 90); else this.orb.d = clamp(this.orb.d * k, 6, 70); }
+  near(k) { if (this.eyes === 'helm') this.fov = clamp(this.fov * k, 24, 86); else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom * k, 36, 90); else if (this.close) this.close.k = clamp(this.close.k * k, .5, 2.5); else this.orb.d = clamp(this.orb.d * k, 6, 70); }
 
   // ---------- погода и свет ----------
   weather(now) {
@@ -258,6 +270,7 @@ class Trip extends Game {
   }
   camera(dt) {
     this.day.after(dt); super.camera(dt); const C = this.cam; if (this.view === 'cabin') { if (this.day.asleep) this.boat.crew.g.visible = true; return; }
+    if (this.close) return this.cockpit(dt);
     // Ближняя граница кадра: чем она дальше, тем точнее глубина вдали. При 9 см дома за километр мерцали.
     if (this.view === 'orb') C.near = 1.2;
     else if (this.eyes) {

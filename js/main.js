@@ -268,10 +268,10 @@ function outfitFor(wx, wasCold = false, wet = 0) {
     panel(); setInterval(tick, 1000); setInterval(minute, 60e3);
     if (!zone) fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p[1].toFixed(2)}&longitude=${p[0].toFixed(2)}&current=temperature_2m&timezone=auto`).then(r => r.json()).then(j => { offset = j.utc_offset_seconds ?? Math.round(p[0] / 15) * 3600; panel(); }).catch(() => { });
     $('bBoard').onclick = board; $('bMap').onclick = ashore;
-    const views = { orb: 'vOut', fp: 'vMe', crew: 'vMate', cabin: 'vCabin' };
+    const views = { orb: 'vOut', fp: 'vMe', crew: 'vMate', deck: 'vDeck' };
     const pressed = (id, on) => { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); };
-    seen = () => { for (const k in views) pressed(views[k], k === trip.view); };
-    for (const v in views) $(views[v]).onclick = () => v === 'cabin' ? trip.onboard.hatch() : trip.setView(v);
+    seen = () => { for (const k in views) pressed(views[k], k === trip.view || trip.view === 'cabin' && k === (trip.day.asleep === 'me' ? 'fp' : 'crew')); };      // в каюту попадаем ночью, глазами того, кто спит
+    for (const v in views) $(views[v]).onclick = () => v === 'deck' && trip.view === v ? trip.across() : trip.setView(v);
     $('bSound').onclick = () => { trip.sound = !trip.sound; pressed('bSound', trip.sound); };
     addEventListener('keydown', k => { if (k.key === 'Escape' && document.body.classList.contains('aboard')) ashore(); });
     const back = () => { const m = minute().then(tick); trip?.resume(m); }; let hid = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) hid = Date.now(); else if (Date.now() - hid > 1500) back(); else if (trip) trip.last = 0; });

@@ -19,7 +19,7 @@ if (location.hash !== '#bort') {
 let voyageData = Promise.allSettled([fetch('data/route.json').then(r => r.json()), news('data/log.json'), news('data/weather.json')]);
 </script>
 <link rel="stylesheet" href="lib/maplibre-gl.css">
-<link rel="stylesheet" href="css/site.css?my5tjtic">
+<link rel="stylesheet" href="css/site.css?my5ttz4d">
 </head>
 <body>
 <div id="map"></div>
@@ -44,7 +44,7 @@ let voyageData = Promise.allSettled([fetch('data/route.json').then(r => r.json()
   <button id="vOut" aria-pressed="true" class="on" aria-label="Вид со стороны"><svg viewBox="0 0 24 24"><path d="M12 3v12M12 4c4 3 6 6 6.500 10H12M9.500 7C7 9.500 6 12 5.500 14h4M4 18h16l-2.500 3h-11z"/></svg></button>
   <button id="vMe" aria-pressed="false" aria-label="Глазами рулевого"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.500"/><path d="M12 1v8.500M12 14.500V23M1 12h8.500M14.500 12H23"/></svg></button>
   <button id="vMate" aria-pressed="false" aria-label="Глазами Сергея"><svg viewBox="0 0 24 24"><path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
-  <button id="vCabin" aria-pressed="false" aria-label="Каюта"><svg viewBox="0 0 24 24"><path d="M3 18V7M3 15h18M21 18v-4a3 3 0 0 0-3-3H10v4"/><circle cx="6.500" cy="11.500" r="1.800"/></svg></button>
+  <button id="vDeck" aria-pressed="false" aria-label="Кокпит вблизи, повторно с другого борта"><svg viewBox="0 0 24 24"><circle cx="8.500" cy="7.500" r="3.200"/><path d="M2 20v-1.500a6.500 6.500 0 0 1 13 0V20"/><circle cx="17" cy="9" r="2.500"/><path d="M17.500 14a4.700 4.700 0 0 1 4.500 4.700V20"/></svg></button>
   <button class="bBook" aria-label="Дневник"><svg viewBox="0 0 24 24"><path d="M6 3h12a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 18 21H6zM6 3v18M3.500 7H8M3.500 12H8M3.500 17H8M11.500 8h5M11.500 12h5"/></svg></button>
   <button id="bSound" aria-pressed="true" class="on" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg></button>
 </nav>
@@ -62,9 +62,9 @@ let voyageData = Promise.allSettled([fetch('data/route.json').then(r => r.json()
 </footer>
 <section id="book" role="dialog" aria-label="Дневник Сергея" hidden><button id="shut" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="pages"></div></section>
 <div id="fail" hidden role="alert"><p>Не получилось открыть вид. Проверьте интернет и попробуйте ещё раз.</p><button id="again">Ещё раз</button></div>
-<script src="js/voyage.js?my5tjtic"></script>
-<script src="js/tiles.js?my5tjtic"></script>
-<script src="js/main.js?my5tjtic"></script>
-<script src="js/diary.js?my5tjtic"></script>
+<script src="js/voyage.js?my5ttz4d"></script>
+<script src="js/tiles.js?my5ttz4d"></script>
+<script src="js/main.js?my5ttz4d"></script>
+<script src="js/diary.js?my5ttz4d"></script>
 </body>
 </html>
