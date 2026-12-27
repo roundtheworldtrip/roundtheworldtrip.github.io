@@ -97,9 +97,10 @@ class Skipper extends Person {
   }
   // Нажал B во время перехода между скамьями или сразу после X.
   // Сначала доходим до места. До этого момента обе руки свободны.
+  get tug() { return this._tug || (this._tug = new Tug(this, 'me')); }
   tryGlass() {
     const to = this.sit ? 1 : 0;
-    if (this.dn !== to || this.sp !== to || Math.abs(this.b.crew.k) < 1 || this.serving || this.eat?.on) return;
+    if (this.dn !== to || this.sp !== to || Math.abs(this.b.crew.k) < 1 || this.serving || this.eat?.on || this.tug.on) return;
     this.act = this.pendingGlass; this.pendingGlass = null;
     if (this.act === 'put') {
       this.has = true; this.level = 0; this.at = -.35 - .25 * this.dn;
@@ -109,11 +110,12 @@ class Skipper extends Person {
     const V = this.v, S = smooth, sim = G.sim, g = this.g, own = G.eyes === undefined ? G.view === 'fp' : G.eyes === 'helm';      // own: камера в глазах того, кто у штурвала
     const cw = this.b.crew, to = this.sit ? 1 : 0;
     const pour = this.serving = cw.forMe && cw.clock % 10 < 6.9;
+    const tug = this.tug; tug.step(dt);
     if (this.pendingGlass) this.tryGlass();
     // Во время глотка и подачи не меняем опорную ногу. Запрос сесть
     // или встать остаётся в sit и выполнится, когда руки освободятся.
-    const ea = this.eat; if (ea) ea.rest = !!(this.act || pour) || Math.abs(cw.k) < 1 || this.sit !== (ea.meal && !ea.meal.pocket) && !!ea.meal || !this.sit && Math.abs(sim.helm) > .32;
-    const wait = this.act || pour || Math.abs(cw.k)<1 || !!ea?.busy;
+    const ea = this.eat; if (ea) ea.rest = !!(this.act || pour || tug.on) || Math.abs(cw.k) < 1 || this.sit !== (ea.meal && !ea.meal.pocket) && !!ea.meal || !this.sit && Math.abs(sim.helm) > .32;
+    const wait = this.act || pour || Math.abs(cw.k)<1 || !!ea?.busy || tug.on;
     // Если X нажали повторно на полушаге, сначала гасим скорость.
     // Корпус и бокал используют одно направление движения.
     const dir = this.sit ? 1 : -1;
@@ -181,14 +183,14 @@ class Skipper extends Person {
     // за один кадр. Переводим их в позу нового вида вместе.
     const goal = own ? 0 : 1;
     this.poseMix = this.poseMix == null ? goal : this.poseMix + clamp(goal-this.poseMix,-dt/.5,dt/.5);
-    const life = this.life, tp = S(0,1,this.poseMix), fo = tp * (1-reach) * (1-carry) * (1-(this.dr || 0)), sway = man ? .034 * life.sw * (1 - k) * fo : 0, wag = this.gu ? S(0, 1, this.gu[0].g) * tp : life.ge * tp, wagL = this.gu ? S(0, 1, this.gu[1].g) * tp : 0, drag0 = this.dr || 0; if (drag0 > .985 || !this.smokes) this.teeth = 0; const teeth = this.teeth || 0; this.mo = Math.max(teeth, carry, this.act === 'sip' && c < 4.3 ? 1 : 0, this.dr || 0, this.ey || 0, ea?.mouth || 0); life.free = !this.act && !ea?.busy && (k > .5 || this.still > .4 && Math.abs(sim.helm) < .5) && (k < .02 || k > .98);
+    const life = this.life, tp = S(0,1,this.poseMix), fo = tp * (1-reach) * (1-carry) * (1-(this.dr || 0)), sway = man ? .034 * life.sw * (1 - k) * fo : 0, wag = this.gu ? S(0, 1, this.gu[0].g) * tp : life.ge * tp, wagL = this.gu ? S(0, 1, this.gu[1].g) * tp : 0, drag0 = this.dr || 0; if (drag0 > .985 || !this.smokes) this.teeth = 0; const teeth = this.teeth || 0; this.mo = Math.max(teeth, carry, this.act === 'sip' && c < 4.3 ? 1 : 0, this.dr || 0, this.ey || 0, ea?.mouth || 0); life.free = !tug.on && !this.act && !ea?.busy && (k > .5 || this.still > .4 && Math.abs(sim.helm) < .5) && (k < .02 || k > .98);
     g.position.x += sway; g.position.y -= Math.abs(sway) * .25; this.shiftBody(dt); g.updateMatrix(); this.gi.copy(g.matrix).invert();
     const ph = clamp(sim.phi, -.6, .6) * (man ? lerp(.36, .55, k) : .55), cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y); this.torso.rotation.set(-sim.pitch * .5 * cy - ph * sy + .04 + lean + .20 * stride + .16 * Math.sin(lower * Math.PI) + this.bend - tilt * .10 + lerp(.010 * Math.sin(t * 1.5),life.tx,tp), fo * life.yaw * .10, ph * cy + fo * life.sw * lerp(.030, .020, k));
     life.step(dt, this.aim(this.b.crew.hp), 0, 1 - k); const pl = this.acts && this.acts.step(dt, life), _q = this._mq || (this._mq = new THREE.Quaternion()), I = this._iq || (this._iq = new THREE.Quaternion());
-    if (pl) this.torso.quaternion.multiply(_q.slerpQuaternions(I, pl.T, fo * lerp(.75, 1, k))); if (ea?.k) ea.body(this.torso.quaternion, 'T', lerp(.45, 1, tp)); this.torso.updateMatrix();
+    if (pl) this.torso.quaternion.multiply(_q.slerpQuaternions(I, pl.T, fo * lerp(.75, 1, k))); if (ea?.k) ea.body(this.torso.quaternion, 'T', lerp(.45, 1, tp)); tug.body(this.torso.quaternion, 'T'); this.torso.updateMatrix();
     // жест: рука поднимается, когда её поднял актёр; за штурвалом только правая и только пока руль спокоен
     if (pl) this.gu.forEach((h, i) => { const y = (i ? pl.l : pl.r).y, can = fo > .95 && life.free && (k > .98 || !i && k < .02) && (i ? this.lit < .5 || drag0 < .01 : !this.act); h.up = can && y > (h.up ? .035 : .085); h.g = clamp(h.g + (h.up ? dt : -dt) / lerp(.8, 1.15, k), 0, 1); });
-    const hd = this.head; hd.rotation.set(-lean * .55 - tilt * .22 + fo * (life.pitch + life.nx), fo * life.yaw + (1-tp) * clamp(G.look.y, -1.2, 1.2) * .8, fo * life.roll); if (pl) hd.quaternion.multiply(_q.slerpQuaternions(I, pl.H, fo * lerp(.5, .85, k))); if (ea?.k) ea.body(hd.quaternion, 'H', lerp(.3, 1, tp)); this.shiftTrunk(); hd.updateMatrix(); this.seen(); if (man) man.breathe(life.br, pl ? pl.L * fo : 0, pl ? pl.R * fo * lerp(S(0, 1, this.gu[0].g), 1, k) : 0); this.eye.set(0, .135, .05).applyMatrix4(hd.matrix).applyMatrix4(this.torso.matrix).multiplyScalar(SK / Z).applyMatrix4(g.matrix); if (man) man.trunk(this.torso.quaternion, hd.quaternion); { const b = (1 - k) * reach; const table = ea?.meal && !ea.meal.pocket, lp = Math.max(Math.min(G.look.p, -1.1), G.look.p - (table ? smooth(0, 1, ea.k) * lerp(.60, .34, ea.near) : 0)), gz = this.gaze = lerp(lp, Math.max(lp, -.24), Math.max(carry, this.dr || 0, table ? 0 : ea?.near || 0)); this.tilt = tilt; this.near = own ? this.act === 'sip' ? Math.max(S(.3, 1.9, c) * (1 - S(3.3, 4.7, c)), this.dr || 0) : Math.max(this.dr || 0, ea?.near || 0) : 0; this.down = own ? smooth(.26, .70, -gz) : 0; if (man) { const c = smooth(.24, .5, -gz) * (1 - b * (1 - this.down)); man.cut.value.set(lerp(FADE[0][0], FADE[1][0], c), lerp(FADE[0][1], FADE[1][1], c)); } const fr = (1 - this.down) * (1 - this.near); this.eye.y += .20 * b * (1 - .3 * this.down) * (1 - this.near); this.eye.z += .40 * b * (1 - .42 * this.down) * (1 - this.near) + nz * (1 - k) * fr; if (man) this.eye.x += wn * .11 * (1 - k) * (1 - Math.max(this.down, own ? smooth(.2, .8, Math.abs(G.look.y)) : 0)) * (1 - this.near); }   // камера наклоняется меньше, чем тело; down: смотрит вниз, тогда камера придвигается к настоящим глазам, чтобы руки уходили за край кадра; gaze и near: пьёт или затягивается, взгляд поднимается, а камера становится прямо в глаза, чтобы бокал и сигарета были у лица
+    const hd = this.head; hd.rotation.set(-lean * .55 - tilt * .22 + fo * (life.pitch + life.nx), fo * life.yaw + (1-tp) * clamp(G.look.y, -1.2, 1.2) * .8, fo * life.roll); if (pl) hd.quaternion.multiply(_q.slerpQuaternions(I, pl.H, fo * lerp(.5, .85, k))); if (ea?.k) ea.body(hd.quaternion, 'H', lerp(.3, 1, tp)); tug.body(hd.quaternion, 'H', tp); this.shiftTrunk(); hd.updateMatrix(); this.seen(); if (man) man.breathe(life.br, pl ? pl.L * fo : 0, pl ? pl.R * fo * lerp(S(0, 1, this.gu[0].g), 1, k) : 0); this.eye.set(0, .135, .05).applyMatrix4(hd.matrix).applyMatrix4(this.torso.matrix).multiplyScalar(SK / Z).applyMatrix4(g.matrix); if (man) man.trunk(this.torso.quaternion, hd.quaternion); { const b = (1 - k) * reach; const table = ea?.meal && !ea.meal.pocket, lp = Math.max(Math.min(G.look.p, -1.1), G.look.p - (table ? smooth(0, 1, ea.k) * lerp(.60, .34, ea.near) : 0)), gz = this.gaze = lerp(lp, Math.max(lp, -.24), Math.max(carry, this.dr || 0, table ? 0 : ea?.near || 0)); this.tilt = tilt; this.near = own ? this.act === 'sip' ? Math.max(S(.3, 1.9, c) * (1 - S(3.3, 4.7, c)), this.dr || 0) : Math.max(this.dr || 0, ea?.near || 0) : 0; this.down = own ? smooth(.26, .70, -gz) : 0; if (man) { const c = smooth(.24, .5, -gz) * (1 - b * (1 - this.down)); man.cut.value.set(lerp(FADE[0][0], FADE[1][0], c), lerp(FADE[0][1], FADE[1][1], c)); } const fr = (1 - this.down) * (1 - this.near); this.eye.y += .20 * b * (1 - .3 * this.down) * (1 - this.near); this.eye.z += .40 * b * (1 - .42 * this.down) * (1 - this.near) + nz * (1 - k) * fr; if (man) this.eye.x += wn * .11 * (1 - k) * (1 - Math.max(this.down, own ? smooth(.2, .8, Math.abs(G.look.y)) : 0)) * (1 - this.near); }   // камера наклоняется меньше, чем тело; down: смотрит вниз, тогда камера придвигается к настоящим глазам, чтобы руки уходили за край кадра; gaze и near: пьёт или затягивается, взгляд поднимается, а камера становится прямо в глаза, чтобы бокал и сигарета были у лица
     this.lids.forEach(l => { l.position.y = .151; l.scale.set(1.02, .55, .70); });
     const hide = own; if (hide !== this.hid) { this.hid = hide; for (const m of this.hm) { m.colorWrite = m.depthWrite = !hide; } for (const a of this.arm) a.b.material = hide ? a.soft : a.solid; if (man) { man.shown = null; this.mask(hide ? 1 : 0); } }
     // штурвал поворачивается вместе с рулём
@@ -220,10 +222,10 @@ class Skipper extends Person {
     }
     m.rotation.x = -th; m.updateMatrix(); this.my.update(this.level, dt);
     // сигарета: левая рука
-    this.lit = clamp(this.lit + (this.smokes && !ea?.on ? dt : -dt) / .5, 0, 1);
+    this.lit = clamp(this.lit + (this.smokes && !ea?.on && !tug.on ? dt : -dt) / .5, 0, 1);
     // Во время шага держим сигарету в стороне, вдали от лица и обода.
     // Длительность паузы не зависит от того, какой борт выбрал матрос.
-    const free = this.smokes && !ea?.on && !this.act && this.dn === to && this.sp === to && Math.abs(cw.k) === 1;
+    const free = this.smokes && !ea?.on && !tug.on && !this.act && this.dn === to && this.sp === to && Math.abs(cw.k) === 1;
     if (free && !(this.quiet && (this.sc % 10 > 9.2 || this.sc % 10 < .5))) this.sc += dt;
     this.smokeWeight = clamp((this.smokeWeight || 0) + (free ? dt : -dt) / .81, 0, 1);
     const smoke = S(0, 1, Math.min(this.lit, this.smokeWeight)), q = this.sc % 10;
@@ -273,6 +275,7 @@ class Skipper extends Person {
         const contact = glass ? V[9].set(0, MUG.hold, 0).applyMatrix4(m.matrix).applyMatrix4(this.gi) : R;
         const grip = glass ? S(.72,1,hold) : 1-S(0,.56,Math.max(up,lap,pull));
         const pole = V[4].set(s * lerp(.75, .47, lap), -1, -.36); if (s > 0 && drag > 0) pole.lerp(V[3].set(...PUFF.elbow), drag);
+        const tg = tug.on && tug.hand(a, w, q); if (tg) { this.swing(a, A, w, pole, q, tg.at, tg.grip, dt); this.gap[s < 0 ? 0 : 1] = a.gap - .06; h.position.copy(w); h.quaternion.copy(q); tug.after(a); continue; }
         const eh = ea && ea.hand(a, w, q, contact, grip);
         this.swing(a, A, w, pole, q, eh ? eh.at : contact, eh ? eh.grip : grip, dt); this.gap[s < 0 ? 0 : 1] = a.gap; h.position.copy(w); h.quaternion.copy(q);
         const cig = s > 0 && this.lit > .5 && !teeth; this.fingers(a.k, cig || s > 0 && drag > 0 ? PUFF.fingers : [.22, .25, .30, .34, .10], cig ? [.62, .70, 1.0, 1.05, .45] : [.92, .98, 1.02, 1.05, .45], f);
@@ -285,7 +288,8 @@ class Skipper extends Person {
     if (man && tp) {
       const busy = 1-(1-reach)*(1-carry), dine = ea?.meal && !ea.meal.pocket ? ea.look * ea.k : 0;
       const focus = dine > .2 ? V[1].copy(ea.meal.g.position) : busy>0 ? V[1].copy(m.position).add(V[2].set(0,.15,0)) : cw.hp;
-      man.glance(dt,life,g,focus,dine > .2 ? dine : busy>0 ? busy*(1-.88*tilt) : life.see ? 1 : 0);
+      if (tug.k > .3) man.glance(dt,life,g,tug.look(V[1]),.9*tug.k);
+      else man.glance(dt,life,g,focus,dine > .2 ? dine : busy>0 ? busy*(1-.88*tilt) : life.see ? 1 : 0);
     }
     this.puff(sim, t, dt, this.arm[1].hand, Math.max(teeth, S(.8, 1, drag)), inh * smoke, ex, this.lit > .5); if (man && tp) man.mimic(this.face.step(dt, life, { ...(ea?.on && ea.mimic(this.bites || (this.bites = {}), dt)), sip: tilt, drag: Math.max(inh * smoke, .5 * S(.8, 1, drag)), ex, teeth, work: 0 }));
     // Обод почти во всю ширину прохода. Перешагивает по скамье,

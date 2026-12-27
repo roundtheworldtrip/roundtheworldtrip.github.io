@@ -105,7 +105,8 @@ class Line {
     const q = P[P.length - 1], base = Math.atan2(q.z - cz, q.x - cx), f0 = base + Math.acos(rr / Math.hypot(q.z - cz, q.x - cx));
     // ходовой конец: лежит через край рубки или натянут к рулевому
     const a = this.a, idle = [[sd * .275, y0 + .040, .90], [sd * .272, y0 + .022, .965], [sd * .272, 1.06, .985], [sd * .278, .74, 1.0], [sd * .31, .637, 1.034], [sd * .32, .642, 1.06]].map(p => new THREE.Vector3(...p)); let T = idle;
-    if (a > .001) { const C = g.cam, e = this.s * this.s * (3 - 2 * this.s), H = this.H, E = new THREE.Vector3(); if (this.who === 'crew') { this.tail(H); H.lerp(this.pull(E, 1), this.hk); E.set(cx - sd * lerp(.22, .36, this.hk), lerp(1.02, 1.0, this.hk), lerp(.985, 1.015, this.hk)); } else { H.set(sd * .10, lerp(-.30, -.52, e), lerp(-.78, -.50, e)).applyMatrix4(C.matrixWorld); E.set(sd * .13, -.95, -.30).applyMatrix4(C.matrixWorld); g.boat.g.worldToLocal(H); g.boat.g.worldToLocal(E); } const D = new THREE.Vector3(cx, y0 + .09, cz), sag = .05 * (1 - Math.min(1, this.load * 2)); T = idle.map((p, i) => { const k = [.18, .38, .62, .84, 1, 1][i], w = i < 5 ? D.clone().lerp(H, k) : E; if (i < 4) w.y -= sag * Math.sin(k * 3.1); return p.clone().lerp(w, a); }); }
+    if (this.tug) T = this.tug.rope(idle, new THREE.Vector3());
+    else if (a > .001) { const C = g.cam, e = this.s * this.s * (3 - 2 * this.s), H = this.H, E = new THREE.Vector3(); if (this.who === 'crew') { this.tail(H); H.lerp(this.pull(E, 1), this.hk); E.set(cx - sd * lerp(.22, .36, this.hk), lerp(1.02, 1.0, this.hk), lerp(.985, 1.015, this.hk)); } else { H.set(sd * .10, lerp(-.30, -.52, e), lerp(-.78, -.50, e)).applyMatrix4(C.matrixWorld); E.set(sd * .13, -.95, -.30).applyMatrix4(C.matrixWorld); g.boat.g.worldToLocal(H); g.boat.g.worldToLocal(E); } const D = new THREE.Vector3(cx, y0 + .09, cz), sag = .05 * (1 - Math.min(1, this.load * 2)); T = idle.map((p, i) => { const k = [.18, .38, .62, .84, 1, 1][i], w = i < 5 ? D.clone().lerp(H, k) : E; if (i < 4) w.y -= sag * Math.sin(k * 3.1); return p.clone().lerp(w, a); }); }
     // За рукой остаётся ненатянутый участок, соединённый с бухтой.
     // Держим его снаружи кромки стола, даже если рука поднимается выше.
     const last = T[T.length-1];
@@ -117,8 +118,9 @@ class Line {
   }
   update(dt, fp) {
     const g = this.g, sim = g.sim, C = g.cam, on = this.side > 0 || sim.jibK > .04; this.mesh.visible = on;
-    this.lev += ((this.free ? 1 : 0) - this.lev) * Math.min(1, dt * 14); this.lever.rotation.x = -1.95 * this.lev; this.dr.rotation.y = -this.drum; this.han.rotation.y = -this.ang;
+    const tug = this.tug; this.lev += ((this.free || tug?.works && tug.dir > 0 ? 1 : 0) - this.lev) * Math.min(1, dt * 14); this.lever.rotation.x = -1.95 * this.lev; this.dr.rotation.y = -this.drum; this.han.rotation.y = -this.ang;
     this.a = (this.a || 0) + (((fp && g.eyes !== 'sheets' || this.who === 'crew') && this.act > .25 ? 1 : 0) - (this.a || 0)) * Math.min(1, dt * 9);
+    if (tug) this.a = 0;
     const raw = this.path(), N = this.SEG, R = this.RAD, L = [0]; for (let i = 1; i < raw.length; i++) L.push(L[i - 1] + raw[i].distanceTo(raw[i - 1]));
     // равномерный шаг не нужен: точек больше там, где верёвка обвивает барабан
     const m = raw.length, pts = [], len = []; for (let i = 0; i <= N; i++) { const q = i / N * (m - 1), k = Math.min(m - 2, Math.floor(q)), f = q - k; pts.push(raw[k].clone().lerp(raw[k + 1], f)); len.push(lerp(L[k], L[k + 1], f)); }

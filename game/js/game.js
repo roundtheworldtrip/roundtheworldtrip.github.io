@@ -150,7 +150,7 @@ class Game {
     on('bMore', () => more($('more').hidden)); addEventListener('pointerdown', e => { if (!e.target.closest?.('#extra')) more(false); });
     on('bAuto', () => { this.setAuto(!this.auto); this.say(this.sails ? this.auto ? 'Паруса настраиваются сами' : this.ropes() : this.auto ? 'Сергей сам следит за парусами' : touch() ? 'Сергей ждёт команд: кнопки шкотов внизу' : 'Сергей ждёт команд: W и S грот, Q и E стаксель'); }); on('bSmoke', () => { const m = this.boat.cast.me; m.smokes = !m.smokes; m.sc = m.idle = 0; });
     on('bSwap', () => this.trade());
-    on('bSit', () => this.setSit(!this.me.sit)); on('bWine', () => { const m = this.me; if (this.boat.cleared && (this.sails || m.sit)) return this.say('Сергей сейчас принесёт снизу'); if (this.sails) { if (!this.boat.crew.ask) this.boat.crew.ask = 'sip'; return; } if (!m.has) { m.put(); this.say((m.sit ? 'Бокал на столе' : 'Бокал у штурвала') + (this.boat.crew.hold ? '. Сильно кренит, Сергей нальёт, когда станет спокойнее' : ', Сергей сейчас нальёт')); } else m.drink(); });
+    on('bSit', () => this.setSit(!this.me.sit)); on('bWine', () => { const m = this.me; if (this.boat.cleared && (this.sails || m.sit)) return this.say('Сергей сейчас принесёт снизу'); if (this.sails) { if (this.dry) { if (this.dining.fetch('me')) this.say('Вы идёте вниз за ' + (this.dining.galley.drink(this.sky.key) === 'tea' ? 'чаем' : 'вином')); } else if (!this.boat.crew.ask) this.boat.crew.ask = 'sip'; return; } if (!m.has) { m.put(); this.say((m.sit ? 'Бокал на столе' : 'Бокал у штурвала') + (this.boat.crew.hold ? '. Сильно кренит, Сергей нальёт, когда станет спокойнее' : ', Сергей сейчас нальёт')); } else m.drink(); });
   }
   pause(v) {
     if (v && this.framed) this.frameView(false);
@@ -200,6 +200,7 @@ class Game {
     el.lastElementChild.textContent = call.line;
   }
   say(s) { const e = $('say'); e.textContent = s; e.classList.add('on'); clearTimeout(this.sayT); this.sayT = setTimeout(() => e.classList.remove('on'), 3600); }
+  get dry() { return this.dining.galley.stock < .3; }      // бутылка почти пустая: на шкотах игрок может сходить за новой
   setAuto(v) { this.auto = v; }
   ropes() { return touch() ? 'Вы на шкотах: кнопки внизу. Руль подскажет Сергею курс' : 'Вы на шкотах: W и S грот, Q и E стаксель. A и D подскажут Сергею курс'; }
   trade() {                               // поменяться местами с Сергеем
@@ -219,7 +220,8 @@ class Game {
   setSit(v) { const m = this.me; if (m.sit === v || this.swap.busy || this.sails) return; m.sit = v; this.look.ty = 0; this.look.tp = v ? -.16 : LOOK; if (v) { if (this.lockPsi == null) this.setLock(true); this.say('Вы присели, лодка держит курс. ' + (touch() ? 'Поверните руль, чтобы встать' : 'A или D вернут к штурвалу')); } }
   mates() {                               // подписи на кнопках матроса
     const busy = this.swap.busy, sails = this.sails, m = this.me, w = this.boat.crew, set = (id, t, on, off) => { const e = $(id), s = e.lastElementChild; if (s.textContent !== t) { s.textContent = t; e.setAttribute('aria-label', t); } e.classList.toggle('on', !!on); if (e.disabled !== !!off) e.disabled = !!off; };
-    const fill = m.has && (m.act === 'put' || w.next || w.forMe); if (sails) set('bWine', w.level < .13 || w.clock % 50 >= 40 ? 'Наливаете' : w.ask === 'sip' ? 'Пьёте' : 'Отпить вина', true, busy || w.ask === 'sip' || w.clock % 50 >= 40);
+    const fill = m.has && (m.act === 'put' || w.next || w.forMe); if (sails && (this.dry || this.dining.galley.on)) set('bWine', this.dining.galley.on ? 'Вы внизу' : this.dining.galley.drink(this.sky.key) === 'tea' ? 'Сходить за чаем' : 'Сходить за вином', true, busy || this.dining.active);
+    else if (sails) set('bWine', w.level < .13 || w.clock % 50 >= 40 ? 'Наливаете' : w.ask === 'sip' ? 'Пьёте' : 'Отпить вина', true, busy || w.ask === 'sip' || w.clock % 50 >= 40);
     else set('bWine', busy ? 'После пересадки' : m.pendingGlass ? 'После пересадки' : !m.has ? 'Поставить бокал' : fill ? (w.hold ? 'Ждём спокойной воды' : 'Сергей наливает') : m.act ? 'Пьёте' : 'Отпить вина', m.has, busy || m.pendingGlass || m.has && (fill || m.act || m.level < .13));
     const mine = this.boat.cast.me; set('bSmoke', mine.smokes ? 'Потушить' : 'Закурить', mine.smokes);
     set('bSit', m.sit ? 'Встать к штурвалу' : 'Присесть', m.sit && !busy, busy); if ($('bSit').hidden !== sails) $('bSit').hidden = sails;

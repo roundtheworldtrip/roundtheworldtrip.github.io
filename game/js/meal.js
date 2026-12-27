@@ -322,6 +322,11 @@ class Dining {
     if (this.active) return null; this.kind = kind; this.next = null;
     if (this.cook) { const key = this.choose(kind, 'crew'); this.meIn = null; this.galley.cook(key, this.choose(kind, 'me'), name => this.say?.(`Сергей: «Александр, у нас ${name}! Присаживайся»`)); return key; }
     const key = this.b.crew.off ? null : this.choose(kind, 'crew'); if (key) this.crew.begin(key); this.meIn = key ? rnd(8, 16) : 0; return key || 'apple'; }
+  // Сходить вниз за новой бутылкой или термосом. who: 'crew' Сергей, 'me' Александр. Идёт тот, кто на шкотах,
+  // поэтому false значит: он у штурвала или занят. Тогда сначала поменяйте их местами (game.helm).
+  fetch(who = null, kind = this.galley?.drink(this.period)) {
+    const { crew: c, cast } = this.b; if (!this.galley || this.active || c.off || !c.man || Math.abs(c.k) !== 1 || who && cast[who] !== c) return false; this.asked = false; return this.galley.fetch(kind);
+  }
   finish() { this.crew.finish(); this.me.finish(); this.meIn = null; if (this.galley) this.galley.hurry = true; }
   reset() { this.galley?.reset(); if (this.spare) this.crew.drop(this.spare); this.spare = null; this.crew.reset(); this.me.reset(); this.meIn = null; }
   step(dt, period, ready = true) {
@@ -345,8 +350,10 @@ class Dining {
       if (M.state === 'done' && !m.sit && C.state === 'done') M.quiet = 1;
       if (fed && !G.on) { if ((this.since += dt) > 1.5 && idle && main) { this.since = 0; if (this.spare) this.spare.over = true; G.clear(G.drink(period)); } } else this.since = 0;
       // Вино или чай кончились между трапезами.
-      G.dry = !this.active && main && !c.off && ready && this.auto && G.stock < .06 && !c.forMe;
-      if (G.dry && idle) { G.dry = false; G.fetch(G.drink(period)); }
+      G.dry = !this.active && !c.off && ready && this.auto && G.stock < .06 && !c.forMe;
+      if (G.dry && idle && main) { G.dry = false; this.fetch(); }
+      // Сергей за штурвалом, на шкотах игрок: сам за ним не ходит, а просит.
+      if (G.dry && !main && !this.asked) { this.asked = true; this.say?.(`Сергей: «Александр, ${G.kind.crew === 'tea' ? 'чай' : 'вино'} кончил${G.kind.crew === 'tea' ? 'ся' : 'ось'}. Сходишь вниз?»`); }
       if (C.state === 'eat' && G.want && !G.on) G.want = 1;
       // Рулевой за штурвалом: пока Сергей ест, перекусит и он.
       if (C.state === 'take' && C.meal?.brought && !m.sit && this.meIn == null && !this.bitten) { this.bitten = true; this.meIn = rnd(8, 16); } if (C.state === 'off') this.bitten = false;
