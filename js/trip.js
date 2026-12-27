@@ -227,7 +227,10 @@ class Trip extends Game {
   // ---------- ход ----------
   // Из каюты видно, как Сергей спускается и готовит: взгляд сам поворачивается к нему, пока гость не посмотрит в другую сторону.
   peek(dt) {
-    const O = this.onboard, G = this.dining.galley, below = G.on && G.down > .12; if (this.view !== 'cabin' || O.progress < 1 || O.leaving) { this.gaze = null; return; }
+    const O = this.onboard, G = this.dining.galley, below = G.on && G.down > .12;
+    // Лампа у трапа висит там, где стоит повар: пока он внизу, она отходит вперёд и вверх, иначе светит изнутри куртки и даёт блик под мышкой.
+    const l = O.room?.lights[1]; if (l) { this.lampK = clamp((this.lampK || 0) + (below ? dt : -dt) * 1.5, 0, 1); l.position.set(0, lerp(1.06, 1.5, this.lampK), lerp(.62, .02, this.lampK)); }
+    if (this.view !== 'cabin' || O.progress < 1 || O.leaving) { this.gaze = null; return; }
     if (this.gaze == null) { if (!below) return; this.gaze = { turn: O.turn, from: O.turn }; } const Z = this.gaze; if (Math.abs(O.turn - Z.turn) > .01) Z.own = true;
     const sit = O.seated > .5 ? (O.bench || 1) * 1.49 : 0, c = this.boat.crew.g.position, to = below ? Math.atan2(O.eye.x - c.x, O.eye.z - c.z) - sit : Z.from, d = wrapPi(to - O.turn);
     if (!Z.own) { O.turn += clamp(d * dt * 2.2, -dt * 1.3, dt * 1.3); if (below && !O.seat) { O.walk.z += clamp(-.13 - O.walk.z, -dt * .4, 0); O.walk.x += clamp(-O.walk.x, -dt * .4, dt * .4); } } Z.turn = O.turn; if (!below && !G.on && (Z.own || Math.abs(d) < .03)) this.gaze = null;
