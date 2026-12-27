@@ -8,7 +8,7 @@ class Cup {
     this.p = p; this.W = W; this.g = W.g; this.glass = this.g.children.filter(o => o !== W.wine); const c = this.cup = new THREE.Group(); this.g.add(c);
     const en = new THREE.MeshPhysicalMaterial({ color: p.look.sailor === false ? 0xf4efe2 : 0x2f5f8c, roughness: .32, clearcoat: .8, clearcoatRoughness: .2, side: THREE.DoubleSide }), rim = new THREE.MeshStandardMaterial({ color: p.look.sailor === false ? 0x24507e : 0xf2efe6, roughness: .4 }), x = .047, R = .0365;
     const b = p.lathe([[0, .001], [R - .004, .001], [R, .005], [R, .095], [R - .002, .0955], [R - .0025, .094], [R - .0025, .006], [0, .005]], en, c); b.position.x = x;
-    const r = p.m(new THREE.TorusGeometry(R - .0008, .0022, 8, 40).rotateX(Math.PI / 2), rim, c, x, .095, 0); r.castShadow = false;
+    this.en = en; this.rim = rim; const r = p.m(new THREE.TorusGeometry(R - .0008, .0022, 8, 40).rotateX(Math.PI / 2), rim, c, x, .095, 0); r.castShadow = false;
     const h = p.b.tube([[x - R + .002, .078, 0], [.004, .080, 0], [-.004, .066, 0], [-.004, .036, 0], [.004, .024, 0], [x - R + .002, .026, 0]], .0045, en, c); h.castShadow = true;
     this.tea = p.m(new THREE.CircleGeometry(R - .003, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a1408, roughness: .12, envMapIntensity: .8 }), c, x, .08, 0); c.traverse(o => { o.layers.set(1); o.frustumCulled = false; if (o.isMesh) o.receiveShadow = true; }); c.visible = false; this.top = new THREE.Vector3();
   }
@@ -28,33 +28,37 @@ class Day {
     for (const p of [c, m]) { p.run = p.update; const tip = p.sipAngle; p.sipAngle = function (l, tilt, carry) { const a = tip.call(this, l, tilt, carry); return D.hot ? Math.min(a, lerp(.085 * carry, .78, tilt)) : a; }; }      // горячее не опрокидывают
   }
   hour() { return Day.fake ?? ((Date.now() / 36e5 + (this.T.offset ?? Math.round((this.T.pos?.[0] || 0) / 15) * 3600) / 3600) % 24 + 24) % 24; }
-  plan(h) { return { sleep: h >= 23 || h < 3 ? 'me' : h < 7 ? 'crew' : null, drink: h >= 18 || h < 3 ? 'wine' : h < 11 ? 'coffee' : 'tea' }; }
-  who(k) { return k === 'crew' ? this.T.boat.crew : this.T.me; }
+  // Днём меняются у штурвала каждый час, ночью вахту стоит тот, кто не спит.
+  plan(h) { const s = h >= 23 || h < 3 ? 'me' : h < 7 ? 'crew' : null; return { helm: s ? (s === 'me' ? 'crew' : 'me') : Math.floor(h - 7) % 2 ? 'crew' : 'me', sleep: s, drink: h >= 18 || h < 3 ? 'wine' : h < 11 ? 'coffee' : 'tea' }; }
   // Смена распорядка. Если кто-то смотрит, прячем её за короткой темнотой.
   tick(first) {
-    const P = this.plan(this.hour()), key = P.sleep + P.drink; if (key === this.key || this.turning) return; const go = () => { this.key = key; this.apply(P); };
+    const T = this.T, P = this.plan(this.hour()), key = P.sleep + P.drink; if (this.turning || !T.boat.crew.man || !T.me.man) return;      // без моделей меняться некому
+    if (key === this.key) { if (P.helm !== T.helm) { if (first) T.swap.now(P.helm); else T.helm = P.helm; } return; } const go = () => { const f = first || !this.key; this.key = key; this.apply(P, f); };
     if (first || !this.key) return go(); const v = document.getElementById('veil'); this.turning = true; v.classList.add('on'); setTimeout(() => { go(); this.turning = false; v.classList.remove('on'); }, 420);
   }
-  apply(P) {
+  apply(P, first) {
     const T = this.T, c = T.boat.crew, m = T.me, hot = P.drink !== 'wine' || P.sleep === 'me'; this.p = P; this.hot = hot;
     Object.assign(MUG, WINE, hot ? CUP : null); this.cups.forEach(u => u.set(hot)); for (const o of this.wineBot) o.visible = !hot; this.flask.visible = hot;
     c.M.wine.color.copy(this.tint.c); c.M.wine.emissive.copy(this.tint.e); const tea = P.drink === 'tea'; for (const u of this.cups) u.tea.material.color.setHex(tea ? 0x8a3d10 : 0x2a1408); if (hot) { c.M.wine.color.setHex(tea ? 0x9a4a14 : 0x2a1408); c.M.wine.emissive.setHex(tea ? 0x3a1404 : 0x0a0402); }
-    if (P.sleep !== this.asleep) { if (this.asleep) this.rise(this.asleep); if (P.sleep) this.lay(P.sleep); }
-    T.wxT = 99;
+    if (P.sleep !== this.asleep) { if (this.asleep) this.rise(); if (P.sleep) this.lay(P.sleep, P.helm); }
+    if (!this.asleep && first) T.swap.now(P.helm); T.wxT = 99;
   }
-  lay(k) {
-    const T = this.T, c = T.boat.crew, m = T.me, p = this.who(k); this.asleep = k; this.laid = 0; if (T.view === (k === 'me' ? 'fp' : 'crew')) T.setView('cabin');
-    const v = T.view; if (k === 'me') { T.view = 'orb'; m.act = null; m.pendingGlass = null; m.has = false; m.smokes = false; m.sit = true; m.dn = m.sp = 1; m.update(T, T.t, .001); T.view = v; c.steer = true; c.next = c.forMe = false; }
-    else { m.act = null; m.pendingGlass = null; m.sit = false; m.dn = m.sp = 0; m.has = true; m.level = .8; Object.assign(MINE, RAIL); Object.assign(c, { steer: false, next: false, forMe: false, job: null, wk: 0, hz: 0, fr: 0, linger: 0, k: Math.sign(c.k) || 1 }); c.q[0] = c.q[1] = 0; c.lines?.forEach(l => { if (l.who === 'crew') l.keys(0, .01); }); c.jet.visible = false; c.watch.active = null; }
-    p.update = k === 'me' ? () => { m.wh.rotation.z = -T.sim.helm * 4.2; this.pose(p, m); } : () => this.pose(p, c); T.talk.mute(.1); T.talk.who = null; T.talk.left = 0;
+  // Спит всегда тот, кто на шкотах: вахтенный становится к штурвалу и сам понемногу подбирает паруса.
+  lay(k, helm) {
+    const T = this.T, c = T.boat.crew, m = T.me; if (T.view === (k === 'me' ? 'fp' : 'crew')) T.setView('cabin'); this.asleep = k; this.laid = 0; T.swap.now(helm);
+    Object.assign(m, { act: null, pendingGlass: null, sit: false, dn: 0, sp: 0, desk: null, has: true, level: .8 }); Object.assign(MINE, RAIL);
+    Object.assign(c, { off: true, next: false, forMe: false, job: null, wk: 0, hz: 0, fr: 0, linger: 0, mix: null, k: Math.sign(c.k) || 1 }); c.q[0] = c.q[1] = 0; c.lines?.forEach(l => { if (l.who === 'crew') l.keys(0, .01); }); c.jet.visible = false; c.watch.active = null;
+    c.update = () => this.pose(c); T.talk.mute(.1); T.talk.who = null; T.talk.left = 0;
   }
-  rise(k) {
-    const T = this.T, p = this.who(k), c = T.boat.crew; p.update = p.run; this.asleep = null; p.g.rotation.set(0, 0, 0); p.g.visible = true; if (k === 'me') { c.steer = false; p.sit = false; p.sp = p.dn = 0; } else { c.seat.visible = c.smoke.visible = true; T.me.has = false; T.me.level = 0; } for (const a of p.arm) { a.plane = a.motion = null; } p.hold && (p.hid = null); T.talk.wait = 8; if (this.cover) this.cover.visible = false;
+  rise() {
+    const T = this.T, c = T.boat.crew; c.update = c.run; c.off = false; this.asleep = null; c.g.rotation.set(0, 0, 0); c.g.visible = c.seat.visible = c.smoke.visible = true; for (const a of c.arm) a.plane = a.motion = null; T.me.has = false; T.me.level = 0; T.talk.wait = 8; if (this.cover) this.cover.visible = false;
     if (T.view === 'cabin') T.setView('orb'); T.onview?.();
   }
+  // Кружки у каждого свои: синяя у Сергея, белая у Александра. Поменялись местами, меняем и цвет.
+  trade() { const [a, b] = this.cups; [a.en.color, b.en.color] = [b.en.color, a.en.color]; [a.rim.color, b.rim.color] = [b.rim.color, a.rim.color]; }
   // Спит на левом диване каюты на боку, лицом к столу, колени согнуты, до груди укрыт пледом.
   pose(p) {
-    const T = this.T, M = p.man, g = p.g, t = T.t, on = T.view === 'cabin'; g.visible = on; if (this.cover) this.cover.visible = on; if (p === T.boat.crew) { p.seat.visible = p.smoke.visible = false; } else p.mug.visible = false; p.cig.visible = false; p.smoke.visible = false; if (!on || !M) return;
+    const T = this.T, M = p.man, g = p.g, t = T.t, on = T.view === 'cabin'; g.visible = on; if (this.cover) this.cover.visible = on; p.seat.visible = false; p.cig.visible = false; p.smoke.visible = false; if (!on || !M) return;
     const E = this.e || (this.e = new THREE.Euler()), q = this.q || (this.q = [0, 1, 2].map(() => new THREE.Quaternion())), V = this.v || (this.v = Array.from({ length: 5 }, () => new THREE.Vector3())), br = Math.sin(t * 1.15);
     g.matrixAutoUpdate = true; g.quaternion.setFromRotationMatrix(this.m || (this.m = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0)))); g.position.set(-.775, .385, -.225); g.updateMatrix();
     M.breathe(br * 1.2); M.trunk(q[0].setFromEuler(E.set(.16 + .012 * br, 0, .04)), q[1].setFromEuler(E.set(.22, 0, .05)));
@@ -90,12 +94,7 @@ class Day {
   // после расчёта поз
   after(dt) {
     const T = this.T, c = T.boat.crew, m = T.me, cr = p => clamp(-p.mug.rotation.x / .085, 0, 1); this.cups[0].update(cr(c)); this.cups[1].update(cr(m)); const cold = this.hot && (T.wx?.temp ?? 10) < 17, l = clamp(lerp(.75, .12, T.dark || 0), .1, 1);
-    this.st.forEach((S, i) => { const p = i ? m : c, u = this.cups[i], show = cold && p.mug.visible && p.level > .1 && this.asleep !== (i ? 'me' : 'crew'); S.forEach((s, j) => { s.visible = show; if (!show) return; const a = (T.t * .42 + j / 6) % 1; s.position.copy(u.top); s.position.x += .018 * Math.sin(T.t * 1.3 + j * 2) * a; s.position.z += .035 * a * a; s.position.y += .16 * a; s.scale.setScalar(.022 + .06 * a); s.material.opacity = .34 * Math.min(1, a * 5) * (1 - a) ** 1.4; s.material.color.setScalar(l); }); });
-    if (this.asleep) { T.talk.wait = 30; T.talk.left = 0; const R = T.onboard.room; if (R) { R.lights[0].intensity = .16; R.lights[1].intensity = .10; R.lights[2].intensity = .62; } } if (this.asleep === 'crew') { if (m.level < .2 && !m.act) m.level = .8; }
-    // спящий не держит стаканов, вахтенный один следит за парусами
-  }
-  // Второй спит, поэтому шкоты вахтенный подбирает сам: понемногу к лучшему углу.
-  trim(dt) {
-    const S = this.T.sim, c = this.T.boat.crew, a = Math.abs(S.awa); c.af += (a - c.af) * Math.min(1, dt * .9); if (a < 27 * RAD) return; const af = Math.max(c.af, 32 * RAD), up = clamp((Math.abs(S.phi) / RAD - 22) / 40, 0, .3), m = clamp((S.best(af, true) / RAD - 5) / 79 + up, 0, 1), j = clamp((S.best(af, false) / RAD - 11) / 61, 0, 1), s = dt * .05; S.sheet += clamp(m - S.sheet, -s, s); S.jib += clamp(j - S.jib, -s, s);
+    this.st.forEach((S, i) => { const p = i ? m : c, u = this.cups[i], show = cold && p.mug.visible && p.level > .1 && !(this.asleep && !i); S.forEach((s, j) => { s.visible = show; if (!show) return; const a = (T.t * .42 + j / 6) % 1; s.position.copy(u.top); s.position.x += .018 * Math.sin(T.t * 1.3 + j * 2) * a; s.position.z += .035 * a * a; s.position.y += .16 * a; s.scale.setScalar(.022 + .06 * a); s.material.opacity = .34 * Math.min(1, a * 5) * (1 - a) ** 1.4; s.material.color.setScalar(l); }); });
+    if (this.asleep) { T.talk.wait = 30; T.talk.left = 0; const R = T.onboard.room; if (R) { R.lights[0].intensity = .16; R.lights[1].intensity = .10; R.lights[2].intensity = .62; } } if (this.asleep && m.level < .2 && !m.act) m.level = .8;
   }
 }

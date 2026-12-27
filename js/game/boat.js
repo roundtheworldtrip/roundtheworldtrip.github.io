@@ -48,7 +48,7 @@ class BoatModel {
         outgoingLight += vec3(.16,.71,.86)*weight*(.013+.31*length(reflectedLight.indirectDiffuse));
         #include <opaque_fragment>`);
     };
-    this.hull(); this.deck(); this.cabin(); this.rig(); this.sails(); this.gear(); this.screens(); this.crew = new Crew(this); this.me = new Skipper(this);
+    this.hull(); this.deck(); this.cabin(); this.rig(); this.sails(); this.gear(); this.screens(); this.crew = new Crew(this); this.me = new Skipper(this); this.cast = { crew: this.crew, me: this.me };
     this.g.traverse(o => { if (o.isMesh) { o.castShadow = !o.userData.noCast; o.receiveShadow = true; o.frustumCulled = false; } });
   }
   wood(a, b) { return canvasTex(256, 256, (c, w, h) => { c.fillStyle = a; c.fillRect(0, 0, w, h); const r = rng(9); c.globalAlpha = .25; c.fillStyle = b; for (let i = 0; i < 160; i++) c.fillRect(r() * w, 0, .5 + r() * 2, h); }, true); }

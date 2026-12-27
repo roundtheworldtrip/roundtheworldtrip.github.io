@@ -19,11 +19,15 @@ class Game {
     this.comp.addPass(new THREE.RenderPass(this.scene, this.cam)); this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), .26, .55, 2.4); this.comp.addPass(this.bloom); this.comp.addPass(new THREE.OutputPass());
     this.t = 40; this.last = 0; this.keys = {}; this.look = { y: 0, p: LOOK, ty: 0, tp: LOOK }; this.auto = false; this.fly = { p: new THREE.Vector3(), v: new THREE.Vector3(), y: 0, q: 0, ty: 0, tq: 0 }; this.me = this.boat.me; this.talk = new Talk(this); this.orb = { y: 2.5, p: .16, d: 13 }; this.view = 'menu'; this.side = -1; this.looked = 0; this.fov = FOV; this.hist = []; this.log = []; this.main = new Line(this, 1, [0x2a62b8, '#2d62ad']); this.jibR = new Line(this, -1, [0xc0342c, '#b8322c']); this.histT = 0; this.track = [];
     this.les = 0; this.done = false; this.hold = 0; this.windK = 2; this.q = Math.min(devicePixelRatio || 1, 2); this.quality = new RenderScale(this.q); this.paused = false; this.sound = true;
+    this.helm = 'me'; this.swap = new Swap(this); this.sipT = 14;
     this.onboard = new Onboard(this);
     this.setSky('morning'); this.setWind(2); this.input(); this.mapBase = this.drawBase(); this.size(); addEventListener('resize', () => this.size());
     this.showLesson(); this.eye = new THREE.Vector3(); this.cq = new THREE.Quaternion();
     r.setAnimationLoop(n => this.frame(n));
   }
+  // Чьими глазами смотрим: 'helm' у штурвала, 'sheets' на шкотах. Люди меняются местами, а вид остаётся за человеком.
+  get eyes() { const me = this.swap.at === 'me'; return this.view === 'fp' ? me ? 'helm' : 'sheets' : this.view === 'crew' ? me ? 'sheets' : 'helm' : null; }
+  get sails() { return this.swap.at === 'crew'; }      // игрок на шкотах, Сергей за штурвалом
   size() { this.redraw = true; const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.q); this.r.setSize(w, h, false); this.comp.setPixelRatio(this.q); this.comp.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const b = this.r.getDrawingBufferSize(new THREE.Vector2()); this.water.u.uRes.value.copy(b); this.water.refl.setSize(Math.max(2, b.x >> 1), Math.max(2, b.y >> 1)); }
   setSky(k) { this.sky.set(k); const p = this.sky.p; this.sun.color.setRGB(...p.sun); this.sun.intensity = p.power * .82; this.r.toneMappingExposure = p.exp; this.scene.fog.color.setRGB(p.hor[0] * .92, p.hor[1] * .92, p.hor[2] * .95); this.scene.environmentIntensity = .95; this.label('bSky', p.name, k); this.land.evening(k === 'sunset' ? 1.5 : 0, this.r, this.sky.u.uSunDir.value); }
   reef(n) {
@@ -91,15 +95,15 @@ class Game {
     }
   }
   input() {
-    const c = $('c'), P = new Map(), rope = e => { if (!this.framed && this.view === 'fp' && !this.paused) for (const l of [this.main, this.jibR]) { const w = l.hit(e.clientX, e.clientY); if (w) return { l, w }; } return null; };
-    c.addEventListener('pointerdown', e => { const r = rope(e); if (r) { this.setAuto(false); if (r.w === 'lever') r.l.toggle(); else r.l.grab(r.w); } P.set(e.pointerId, { x: e.clientX, y: e.clientY, r, distance: 0 }); c.setPointerCapture(e.pointerId); c.classList.toggle('held', true); });
-    c.addEventListener('pointermove', e => { const d = P.get(e.pointerId); if (!d) { c.classList.toggle('rope', !!rope(e)); return; } const x = e.clientX - d.x, y = e.clientY - d.y; d.distance += Math.hypot(x,y); d.x = e.clientX; d.y = e.clientY; if (d.r) { if (d.r.w !== 'lever') d.r.l.drag(x, y, e.clientX, e.clientY); return; } this.looked += (Math.abs(x) + Math.abs(y)) * .004; if (this.view === 'fp') { this.look.ty = clamp(this.look.ty + x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp + y * .0036, lerp(DOWN, -.45, smooth(.5, 1.1, Math.abs(this.look.ty))), 1.35); } else if (this.view === 'crew' || this.view === 'cabin') this.onboard.drag(x, y); else if (this.view === 'free') { this.fly.ty -= x * .0042; this.fly.tq = clamp(this.fly.tq - y * .0036, -1.5, 1.5); } else { if (x || y) this.scenic = false; this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); } });
-    const up = e => { const d = P.get(e.pointerId); if (d && d.r) d.r.l.release();
+    const c = $('c'), P = new Map(), rope = e => { if (!this.framed && this.view === 'fp' && !this.paused && !this.swap.busy) for (const l of [this.main, this.jibR]) { const w = l.hit(e.clientX, e.clientY); if (w) return { l, w }; } return null; };
+    c.addEventListener('pointerdown', e => { const r = rope(e); if (r && this.sails) { this.setAuto(false); this.pull = { i: r.l === this.main ? 0 : 1, dir: r.w === 'lever' ? 1 : -1 }; } else if (r) { this.setAuto(false); if (r.w === 'lever') r.l.toggle(); else r.l.grab(r.w); } P.set(e.pointerId, { x: e.clientX, y: e.clientY, r, distance: 0 }); c.setPointerCapture(e.pointerId); c.classList.toggle('held', true); });
+    c.addEventListener('pointermove', e => { const d = P.get(e.pointerId); if (!d) { c.classList.toggle('rope', !!rope(e)); return; } const x = e.clientX - d.x, y = e.clientY - d.y; d.distance += Math.hypot(x,y); d.x = e.clientX; d.y = e.clientY; if (d.r) { if (d.r.w !== 'lever' && !this.sails) d.r.l.drag(x, y, e.clientX, e.clientY); return; } this.looked += (Math.abs(x) + Math.abs(y)) * .004; if (this.eyes === 'helm') { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, lerp(DOWN, -.45, smooth(.5, 1.1, Math.abs(this.look.ty))), 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else if (this.view === 'free') { this.fly.ty -= x * .0042; this.fly.tq = clamp(this.fly.tq - y * .0036, -1.5, 1.5); } else { if (x || y) this.scenic = false; this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); } });
+    const up = e => { const d = P.get(e.pointerId); if (d && d.r) { d.r.l.release(); this.pull = null; }
       if (this.framed && e.type==='pointerup' && d && d.distance<6) this.frameView(false);
       else if (e.type === 'pointerup' && d && !d.r && d.distance < 6) this.onboard.hit(e.clientX, e.clientY);
       P.delete(e.pointerId); c.classList.toggle('held', false); }; for (const b of document.querySelectorAll('#pads button,#flypad button')) { const k = b.dataset.k; b.addEventListener('pointerdown', e => { this.keys[k] = 1; b.setPointerCapture(e.pointerId); }); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { this.keys[k] = 0; }); } c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
-    c.addEventListener('wheel', e => { e.preventDefault(); if (this.view === 'fp') this.fov = clamp(this.fov + e.deltaY * .03, 24, 86); else if (this.view === 'crew' || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom + e.deltaY * .035, 36, 90); else if (this.view === 'free') this.fly.v.add(this.flyDir(0, 0, -clamp(e.deltaY, -120, 120) * .03)); else { this.scenic = false; this.orb.d = clamp(this.orb.d * (1 + e.deltaY * .001), 6, 60); } }, { passive: false });
-    const map = { KeyU: 'vCrew', KeyJ: 'vCabin', KeyO: 'bFrame', KeyY: 'bCall', KeyL: 'bLock', KeyM: 'bMap', KeyT: 'bSky', KeyR: 'bReef', KeyN: 'bSnd', KeyH: 'bHelp', KeyG: 'bJib', KeyB: 'bWine', KeyF: 'bSmoke', KeyX: 'bSit', KeyK: 'bAuto', KeyI: 'bHide' };
+    c.addEventListener('wheel', e => { e.preventDefault(); if (this.eyes === 'helm') this.fov = clamp(this.fov + e.deltaY * .03, 24, 86); else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom + e.deltaY * .035, 36, 90); else if (this.view === 'free') this.fly.v.add(this.flyDir(0, 0, -clamp(e.deltaY, -120, 120) * .03)); else { this.scenic = false; this.orb.d = clamp(this.orb.d * (1 + e.deltaY * .001), 6, 60); } }, { passive: false });
+    const map = { KeyU: 'vCrew', KeyJ: 'vCabin', KeyO: 'bFrame', KeyY: 'bCall', KeyL: 'bLock', KeyM: 'bMap', KeyT: 'bSky', KeyR: 'bReef', KeyN: 'bSnd', KeyH: 'bHelp', KeyG: 'bJib', KeyB: 'bWine', KeyF: 'bSmoke', KeyX: 'bSit', KeyZ: 'bSwap', KeyK: 'bAuto', KeyI: 'bHide' };
     addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.paused) {
       if (!e.repeat && (['KeyP', 'Escape', 'KeyH'].includes(e.code) || ['Enter', 'Space'].includes(e.code) && document.activeElement.tagName !== 'SUMMARY')) { e.preventDefault(); this.pause(false); }
       return;
@@ -111,13 +115,13 @@ class Game {
         if (!e.repeat) e.code === 'KeyX' ? this.onboard.sit() : this.onboard.hatch();
         return;
       }
-      if (['KeyL','KeyB','KeyF','KeyK','KeyG','KeyR','KeyI','KeyY'].includes(e.code)) return;
+      if (['KeyL','KeyB','KeyF','KeyZ','KeyK','KeyG','KeyR','KeyI','KeyY'].includes(e.code)) return;
     }
     if (this.framed && (['KeyM','KeyY','KeyI','KeyL','Tab'].includes(e.code) ||
         this.view!=='free' && this.view!=='cabin' && /^(Key[ADWSQE]|Arrow)/.test(e.code))) this.frameView(false);
-    if (/^Arrow|Space/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (this.view !== 'free' && this.view !== 'cabin' && /^(Key[AD]|Arrow(Left|Right))$/.test(e.code)) this.setSit(false); if (e.code === 'KeyV') this.setView({ fp: 'crew', crew: 'orb', orb: 'free', free: 'fp' }[this.view]); if (map[e.code]) $(map[e.code]).click(); if (e.code === 'KeyP' || e.code === 'Escape') this.pause(true); if (/^Digit[1-5]$/.test(e.code)) this.setWind(+e.code[5]); if (e.code === 'KeyC' || (e.code === 'Space' && this.view === 'fp')) { this.look.ty = 0; this.look.tp = LOOK; this.fov = FOV; if (this.view === 'free') this.flyHome(); else if (this.view === 'crew' || this.view === 'cabin') this.onboard.reset(); this.scenic = false; this.orb.y = 0; } if (e.code === 'Enter' && this.done && document.activeElement !== $('next')) this.nextLesson(1); } this.keys[e.code] = 1; });
+    if (/^Arrow|Space/.test(e.code)) e.preventDefault(); if (!e.repeat) { if (this.view !== 'free' && this.view !== 'cabin' && /^(Key[AD]|Arrow(Left|Right))$/.test(e.code)) this.setSit(false); if (e.code === 'KeyV') this.setView({ fp: 'crew', crew: 'orb', orb: 'free', free: 'fp' }[this.view]); if (map[e.code]) $(map[e.code]).click(); if (e.code === 'KeyP' || e.code === 'Escape') this.pause(true); if (/^Digit[1-5]$/.test(e.code)) this.setWind(+e.code[5]); if (e.code === 'KeyC' || (e.code === 'Space' && this.view === 'fp')) { this.look.ty = 0; this.look.tp = LOOK; this.fov = FOV; if (this.view === 'free') this.flyHome(); else if (this.eyes === 'sheets' || this.view === 'cabin') this.onboard.reset(); this.scenic = false; this.orb.y = 0; } if (e.code === 'Enter' && this.done && document.activeElement !== $('next')) this.nextLesson(1); } this.keys[e.code] = 1; });
     addEventListener('keyup', e => { this.keys[e.code] = 0; }); this.releaseInput = () => {
-      this.keys = {}; this.rudDrag = null;
+      this.keys = {}; this.rudDrag = this.pull = null;
       this.main.release(); this.jibR.release(); P.clear(); c.classList.remove('held');
     };
     addEventListener('blur', this.releaseInput);
@@ -133,7 +137,7 @@ class Game {
     on('returnDeck', () => this.onboard.hatch());
     on('sofa', () => this.onboard.sit());
     on('vOrb', () => { this.setView('orb'); this.tell('vOrb'); }); on('vFp', () => { this.setView('fp'); this.tell('vFp'); }); on('vFree', () => this.setView('free')); on('bMap', () => { $('map').hidden = !$('map').hidden; if (!$('map').hidden) this.drawMap(); }); on('bSky', () => { const k = Object.keys(SKIES); this.setSky(k[(k.indexOf(this.sky.key) + 1) % 3]); this.tell('bSky'); }); on('bWind', () => { this.setWind(this.windK % 5 + 1); this.tell('bWind'); });
-    on('bLock', () => { this.setLock(this.lockPsi == null); this.say(this.lockPsi == null ? 'Руль у вас' : $('bLock').lastElementChild.textContent); }); on('bReef', () => { if (this.passage) this.passage.manualReef = true; this.reef((this.sim.reef + 1) % 3); this.tell('bReef'); }); on('bSnd', () => { this.sound = !this.sound; this.label('bSnd', this.sound ? 'Звук включён' : 'Звук выключен', +this.sound); this.tell('bSnd'); }); on('bHelp', () => this.pause(true)); on('bJib', () => { this.sim.jibSet = this.sim.jibSet ? 0 : 1; this.jibText(); this.tell('bJib'); });
+    on('bLock', () => { this.setLock(this.lockPsi == null); this.say(this.sails ? 'Сергей держит этот курс' : this.lockPsi == null ? 'Руль у вас' : $('bLock').lastElementChild.textContent); }); on('bReef', () => { if (this.passage) this.passage.manualReef = true; this.reef((this.sim.reef + 1) % 3); this.tell('bReef'); }); on('bSnd', () => { this.sound = !this.sound; this.label('bSnd', this.sound ? 'Звук включён' : 'Звук выключен', +this.sound); this.tell('bSnd'); }); on('bHelp', () => this.pause(true)); on('bJib', () => { this.sim.jibSet = this.sim.jibSet ? 0 : 1; this.jibText(); this.tell('bJib'); });
     on('bHide', () => this.setTask(!this.hideTask)); on('bShow', () => this.setTask(false)); on('skip', () => this.done && LESSONS[this.les].race ? this.showLesson() : this.nextLesson(1)); on('next', () => this.nextLesson(1)); on('prev', () => this.nextLesson(-1)); on('ask', () => { $('see').hidden = false; $('see').textContent = this.signs(); }); on('free', () => { this.releaseInput(); this.sim.unstick(); this.shut(); this.setLock(false); this.resetWatch();
       this.hist.length = this.log.length = this.track.length = 0; this.histT = 0;
       this.look.ty = 0; this.snap = true; this.pz = null; $('warn').hidden = true; }); on('go', () => this.begin());
@@ -144,8 +148,9 @@ class Game {
     if (touch()) $('frameTip').textContent = 'Коснитесь экрана, чтобы вернуть приборы';
     const more = v => { $('more').hidden = !v; $('bMore').setAttribute('aria-expanded', v); $('bMore').classList.toggle('open', v); };
     on('bMore', () => more($('more').hidden)); addEventListener('pointerdown', e => { if (!e.target.closest?.('#extra')) more(false); });
-    on('bAuto', () => { this.setAuto(!this.auto); this.say(this.auto ? 'Сергей сам следит за парусами' : touch() ? 'Сергей ждёт команд: кнопки шкотов внизу' : 'Сергей ждёт команд: W и S грот, Q и E стаксель'); }); on('bSmoke', () => { this.me.smokes = !this.me.smokes; this.me.sc = 0; });
-    on('bSit', () => this.setSit(!this.me.sit)); on('bWine', () => { const m = this.me; if (!m.has) { m.put(); this.say((m.sit ? 'Бокал на столе' : 'Бокал у штурвала') + (this.boat.crew.hold ? '. Сильно кренит, Сергей нальёт, когда станет спокойнее' : ', Сергей сейчас нальёт')); } else m.drink(); });
+    on('bAuto', () => { this.setAuto(!this.auto); this.say(this.sails ? this.auto ? 'Паруса настраиваются сами' : this.ropes() : this.auto ? 'Сергей сам следит за парусами' : touch() ? 'Сергей ждёт команд: кнопки шкотов внизу' : 'Сергей ждёт команд: W и S грот, Q и E стаксель'); }); on('bSmoke', () => { const m = this.boat.cast.me; m.smokes = !m.smokes; m.sc = m.idle = 0; });
+    on('bSwap', () => this.trade());
+    on('bSit', () => this.setSit(!this.me.sit)); on('bWine', () => { const m = this.me; if (this.sails) { if (!this.boat.crew.ask) this.boat.crew.ask = 'sip'; return; } if (!m.has) { m.put(); this.say((m.sit ? 'Бокал на столе' : 'Бокал у штурвала') + (this.boat.crew.hold ? '. Сильно кренит, Сергей нальёт, когда станет спокойнее' : ', Сергей сейчас нальёт')); } else m.drink(); });
   }
   pause(v) {
     if (v && this.framed) this.frameView(false);
@@ -162,7 +167,7 @@ class Game {
   }
   resetWatch() {
     this.watch = this.boat.crew.watch = new Watch(); this.lookout = new Lookout(); this.turnTo = this.duty = null;
-    this.talk.pending = false;
+    this.talk.pending = false; this.shift('me');
     if (this.talk.calling) this.talk.end();
     this.spray.pb = this.sim.bowRel; this.spray.wet = 0;
     $('reply').hidden = true;
@@ -170,10 +175,10 @@ class Game {
   onWatch(dt, ask = false) {
     const w = this.watch, free = this.les === LESSONS.length - 1;
     if (ask && w.active && w.age < .7) return;
-    w.minded = this.lookout.on;
+    w.minded = this.lookout.on; w.mate = this.sails;
     let call = w.step(this.sim, dt, free, ask, this.auto);
     if (this.duty) {
-      call = w.speak('helm', this.duty === 'back' ? 'Обошли. Возвращаю прежний курс.' : this.duty === 'edge' ? 'Дальше открытое море. Сиди, я поверну.' : 'Впереди мель. Сиди, я обойду.', 'sea', this.duty === 'shoal');
+      call = w.speak('helm', this.sails ? { back: 'Обошли. Возвращаюсь на прежний курс.', edge: 'Дальше открытое море. Поворачиваю.', shoal: 'Впереди мель. Обхожу, подбери шкоты.' }[this.duty] : this.duty === 'back' ? 'Обошли. Возвращаю прежний курс.' : this.duty === 'edge' ? 'Дальше открытое море. Сиди, я поверну.' : 'Впереди мель. Сиди, я обойду.', 'sea', this.duty === 'shoal');
       this.duty = null;
     }
     if (!call && corsica && !w.active && !w.shallow && !this.sim.aground) {
@@ -196,11 +201,30 @@ class Game {
   }
   say(s) { const e = $('say'); e.textContent = s; e.classList.add('on'); clearTimeout(this.sayT); this.sayT = setTimeout(() => e.classList.remove('on'), 3600); }
   setAuto(v) { this.auto = v; }
-  setSit(v) { const m = this.me; if (m.sit === v) return; m.sit = v; this.look.ty = 0; this.look.tp = v ? -.16 : LOOK; if (v) { if (this.lockPsi == null) this.setLock(true); this.say('Вы присели, лодка держит курс. ' + (touch() ? 'Поверните руль, чтобы встать' : 'A или D вернут к штурвалу')); } }
+  ropes() { return touch() ? 'Вы на шкотах: кнопки внизу. Руль подскажет Сергею курс' : 'Вы на шкотах: W и S грот, Q и E стаксель. A и D подскажут Сергею курс'; }
+  trade() {                               // поменяться местами с Сергеем
+    if (this.swap.busy || this.view === 'cabin' || this.les !== LESSONS.length - 1) return;
+    if (this.lockPsi == null) this.setLock(true);
+    this.helm = this.sails ? 'me' : 'crew'; this.say(this.sails ? 'Вы идёте к штурвалу' : 'Сергей берёт штурвал');
+  }
+  shift(who) { this.swap.now(who); this.boat.crew.manual = this.sails; this.lessonText(); }      // без перехода
+  // Люди обменялись местами на скамьях. Камера остаётся у глаз того же человека.
+  traded(at, time) {
+    this.boat.crew.manual = this.sails; this.sipT = 12;
+    if (this.sails) { this.ownAuto = this.auto; this.setAuto(false); } else this.setAuto(this.ownAuto ?? true);
+    if (time && this.eyes) this.onboard.startTransition(1.1, 0);
+    this.onboard.reset(); this.onboard.yaw = this.onboard.pitch = 0; this.look.ty = this.look.y = 0; this.look.tp = this.look.p = LOOK; this.fov = FOV; this.snap = true;
+  }
+  swapped() { this.lessonText(); this.say(this.sails ? this.ropes() : 'Штурвал у вас. Лодка держит курс, пока не повернёте'); }
+  setSit(v) { const m = this.me; if (m.sit === v || this.swap.busy || this.sails) return; m.sit = v; this.look.ty = 0; this.look.tp = v ? -.16 : LOOK; if (v) { if (this.lockPsi == null) this.setLock(true); this.say('Вы присели, лодка держит курс. ' + (touch() ? 'Поверните руль, чтобы встать' : 'A или D вернут к штурвалу')); } }
   mates() {                               // подписи на кнопках матроса
-    const m = this.me, w = this.boat.crew, set = (id, t, on, off) => { const e = $(id), s = e.lastElementChild; if (s.textContent !== t) { s.textContent = t; e.setAttribute('aria-label', t); } e.classList.toggle('on', !!on); if (e.disabled !== !!off) e.disabled = !!off; };
-    const fill = m.has && (m.act === 'put' || w.next || w.forMe); set('bWine', m.pendingGlass ? 'После пересадки' : !m.has ? 'Поставить бокал' : fill ? (w.hold ? 'Ждём спокойной воды' : 'Сергей наливает') : m.act ? 'Пьёте' : 'Отпить вина', m.has, m.pendingGlass || m.has && (fill || m.act || m.level < .13));
-    set('bSmoke', m.smokes ? 'Потушить' : 'Закурить', m.smokes); set('bSit', m.sit ? 'Встать к штурвалу' : 'Присесть', m.sit); set('bAuto', this.auto ? 'Шкоты: Сергей сам' : 'Шкоты: по команде', this.auto);
+    const busy = this.swap.busy, sails = this.sails, m = this.me, w = this.boat.crew, set = (id, t, on, off) => { const e = $(id), s = e.lastElementChild; if (s.textContent !== t) { s.textContent = t; e.setAttribute('aria-label', t); } e.classList.toggle('on', !!on); if (e.disabled !== !!off) e.disabled = !!off; };
+    const fill = m.has && (m.act === 'put' || w.next || w.forMe); if (sails) set('bWine', w.level < .13 || w.clock % 50 >= 40 ? 'Наливаете' : w.ask === 'sip' ? 'Пьёте' : 'Отпить вина', true, busy || w.ask === 'sip' || w.clock % 50 >= 40);
+    else set('bWine', busy ? 'После пересадки' : m.pendingGlass ? 'После пересадки' : !m.has ? 'Поставить бокал' : fill ? (w.hold ? 'Ждём спокойной воды' : 'Сергей наливает') : m.act ? 'Пьёте' : 'Отпить вина', m.has, busy || m.pendingGlass || m.has && (fill || m.act || m.level < .13));
+    const mine = this.boat.cast.me; set('bSmoke', mine.smokes ? 'Потушить' : 'Закурить', mine.smokes);
+    set('bSit', m.sit ? 'Встать к штурвалу' : 'Присесть', m.sit && !busy, busy); if ($('bSit').hidden !== sails) $('bSit').hidden = sails;
+    set('bSwap', busy ? 'Меняемся местами' : sails ? 'Взять штурвал' : 'Штурвал Сергею', sails, busy);
+    set('bAuto', sails ? this.auto ? 'Шкоты: сами' : 'Шкоты: тяну я' : this.auto ? 'Шкоты: Сергей сам' : 'Шкоты: по команде', this.auto);
   }
   setTask(h, keep) { this.hideTask = h; $('hud').classList.toggle('slim', h); if (!keep) try { localStorage.setItem('parusnik.hints', h ? '0' : '1'); } catch (e) { } }   // окно с подсказками: спрятано или нет, выбор запоминается
   begin(learn = false, entry = 'passage') { if (this.paused) { this.pause(false); return; } this.les = learn ? 0 : LESSONS.length - 1; $('start').inert = true; $('start').classList.add('off'); $('hud').hidden = false; const S = this.sim; this.t = 40; this.track = []; this.hist = []; this.log = []; const start = entry === 'coast' ? BON.coast : entry === 'quay' ? BON.berth : BON.entrance;
@@ -270,10 +294,15 @@ class Game {
     this.label('bJib', raised ? 'Стаксель стоит' : 'Стаксель убран', raised ? 1 : 0);
   }
   nextLesson(d) { const L = LESSONS[this.les]; if (L.end) L.end(this); this.les = clamp(this.les + d, 0, LESSONS.length - 1); this.showLesson(); }
+  lessonText() {
+    if (corsica) return;
+    const L = LESSONS[this.les], x = L.p && touch() ? L.x.replace(...L.p) : L.x;
+    $('tx').textContent = this.sails ? x.replace('Сергей следит за парусами', 'Сергей за штурвалом, паруса на вас') : x;
+  }
   showLesson() {
     const L = LESSONS[this.les], last = this.les === LESSONS.length - 1; this.done = false; this.hold = 0; this.effSum = this.effT = 0; this.pz = null; $('task').classList.remove('win'); $('bShow').classList.remove('on');
-    this.resetWatch(); $('bCall').hidden = !last;
-    $('tt').textContent = L.t; $('tx').textContent = L.p && touch() ? L.x.replace(...L.p) : L.x; $('see').hidden = true; $('next').hidden = true; $('ask').hidden = !!L.race || last || !this.les; $('skip').hidden = last; $('skip').textContent = 'Пропустить'; $('prev').hidden = !this.les;
+    this.resetWatch(); $('bCall').hidden = $('bSwap').hidden = !last;
+    $('tt').textContent = L.t; this.lessonText(); $('see').hidden = true; $('next').hidden = true; $('ask').hidden = !!L.race || last || !this.les; $('skip').hidden = last; $('skip').textContent = 'Пропустить'; $('prev').hidden = !this.les;
     $('dots').innerHTML = LESSONS.map((_, i) => `<i class="${i < this.les ? 'd' : i === this.les ? 'n' : ''}"></i>`).join('');
     if (this.view === 'menu') return; this.sim.jibSet = last ? this.sim.jibSet : L.jib ? 1 : 0; if (L.race) { this.shut(); this.sim.jibK = this.sim.jibSet; } this.jibText();
     if (corsica) { $('prev').hidden = true; this.describeBay(); }
@@ -318,22 +347,29 @@ class Game {
     this.snap = false;
     C.quaternion.setFromEuler(new THREE.Euler(f.q, f.y - S.psi, 0, 'YXZ')); C.fov += (58 - C.fov) * .2; this.cq.copy(this.boat.g.quaternion);
   }
-  // Рулевой за столом или в каюте: за водой следит Сергей и сам обходит мель.
+  // Рулевой за столом или в каюте, или за штурвалом сам Сергей: он следит за водой и обходит мель.
   mind(dt) {
     const S = this.sim, crew = this.boat.crew, look = this.lookout;
-    const away = (this.me.sit || this.view === 'cabin') && this.lockPsi != null && !this.passage && !S.mooring;
+    const away = (this.sails || this.me.sit || this.view === 'cabin') && this.lockPsi != null && !this.passage && !S.mooring;
     if (!away) this.turnTo = null;
     const next = look.step(S, dt, away ? this.turnTo ?? this.lockPsi : null);
     if (next != null) { this.turnTo = next; this.turnWait = 0; this.duty = look.why; }
-    crew.steer = look.on;
+    const there = this.sails || this.swap.busy;
+    crew.steer = look.on && !there;
     // Лодка поворачивает, когда рука уже на ободе.
-    if (this.turnTo == null || (this.turnWait += dt) < 3.6 && crew.hz < .97) return;
+    if (this.turnTo == null || (this.turnWait += dt) < 3.6 && crew.hz < .97 && !there) return;
     if (this.onboard?.course === this.lockPsi) this.onboard.course = this.turnTo;
     this.lockPsi = this.turnTo; this.turnTo = null; this.course();
   }
   course() { this.label('bLock', this.lockPsi == null ? 'Держать курс' : 'Держит курс ' + String(Math.round(((this.lockPsi / RAD) % 360 + 360) % 360) % 360).padStart(3, '0') + '°'); }
   control(dt) {
-    const K = this.view === 'free' || this.view === 'cabin' ? {} : this.keys, S = this.sim; const st = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0); if ((st || this.rudDrag != null) && this.lockPsi != null) this.setLock(false); if (st || this.rudDrag != null) this.setSit(false);
+    this.swap.step(dt); const sails = this.sails;
+    const K = this.view === 'free' || this.view === 'cabin' ? {} : this.keys, S = this.sim; const st = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0); const steer = st || this.rudDrag != null;
+    if (sails || this.swap.busy) {        // за штурвалом Сергей: A и D подсказывают ему курс
+      if (steer && (this.passage || S.mooring)) this.setLock(false);
+      if (this.lockPsi == null) this.setLock(true);
+      if (steer && sails) { const off = wrapPi(this.lockPsi - S.psi) + (st || clamp(this.rudDrag / .6, -1, 1)) * .24 * dt; this.lockPsi = wrapPi(S.psi + clamp(off, -.9, .9)); this.course(); }
+    } else if (steer) { if (this.lockPsi != null) this.setLock(false); this.setSit(false); }
     if (this.passage && (S.aground || S.contact)) this.setLock(false);
     if (this.passage) {
       const wasSailing = S.approach === 0;
@@ -347,7 +383,10 @@ class Game {
     }
     this.mind(dt);
     S.helmCmd = S.mooring ? 0 : this.rudDrag != null ? this.rudDrag : this.lockPsi != null ? clamp(wrapPi(this.lockPsi - S.psi) * 1.4 - S.r * 2.4, -.52, .52) : st * .52;
-    const cmd = [(K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0), S.jibSet ? (K.KeyE ? 1 : 0) - (K.KeyQ ? 1 : 0) : 0]; if (this.auto && (cmd[0] || cmd[1])) { this.setAuto(false); this.say('Сергей слушает ваши команды. Вернуть его к парусам: кнопка «Шкоты»'); } this.boat.crew.sheets(this, dt, cmd);
+    const cmd = [(K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0), S.jibSet ? (K.KeyE ? 1 : 0) - (K.KeyQ ? 1 : 0) : 0]; if (this.pull && sails && (!this.pull.i || S.jibSet)) cmd[this.pull.i] = this.pull.dir;
+    if (this.auto && (cmd[0] || cmd[1])) { this.setAuto(false); this.say(sails ? this.ropes() : 'Сергей слушает ваши команды. Вернуть его к парусам: кнопка «Шкоты»'); } this.boat.crew.sheets(this, dt, cmd);
+    // За штурвалом Сергей сам время от времени пьёт. Пустой бокал наполнит тот, кто сидит у столика.
+    if (sails && !this.swap.busy && (this.sipT -= dt) < 0) { this.sipT = 26 + 20 * Math.random(); this.me.drink(); }
   }
   advance(dt) {                         // физика мелкими шагами
     Wind.base += (Wind.target - Wind.base) * Math.min(1, dt * .25); this.seaT = (this.seaT || 0) - dt; if (this.seaT < 0) { this.seaT = .25; setSea(Wind.base); }
@@ -379,9 +418,10 @@ class Game {
   }
   camera(dt, nested = false) {
     const S = this.sim, g = this.boat.g, L = this.look, C = this.cam;
-    if (this.view === 'crew') this.onboard.crew(dt);
+    const eyes = this.eyes;
+    if (eyes === 'sheets') this.onboard.crew(dt);
     else if (this.view === 'cabin') this.onboard.cabin(this.paused ? 0 : dt);
-    else if (this.view === 'fp') {
+    else if (eyes === 'helm') {
       const w = Math.abs(S.awa) < 165 * RAD ? Math.sign(S.awa) || -1 : this.side; if (w !== this.sideT) { this.sideW = (this.sideW || 0) + dt; if (this.sideW > .9) { this.sideT = w; this.sideW = 0; } } else this.sideW = 0;
       const k = this.snap ? 1 : 1 - Math.exp(-dt * 2.6); if (this.snap) this.sideT = w; this.side += ((this.sideT || -1) - this.side) * k;
       const M = this.me, F = M.F, nr = M.near || 0, sip = a => M.act ? lerp(a[1], a[2], M.tilt) : a[0], bk = lerp(BACK - (BACK + NEAR.f) * M.down, sip(SIP.f), nr), e = this.eye.set(M.eye.x + Math.sin(F) * bk, M.eye.y + lerp(.08 - (.08 + NEAR.d) * M.down, sip(SIP.y), nr), M.eye.z + Math.cos(F) * bk).applyMatrix4(g.matrixWorld);
@@ -470,7 +510,7 @@ class Game {
     const w = windAt(this.sim.x, this.sim.z, this.t); g.save(); g.translate(48, 52); g.rotate(w.from); g.fillStyle = '#c47a00'; g.beginPath(); g.moveTo(0, 28); g.lineTo(-13, 2); g.lineTo(-4, 2); g.lineTo(-4, -28); g.lineTo(4, -28); g.lineTo(4, 2); g.lineTo(13, 2); g.fill(); g.restore(); g.fillStyle = '#35566a'; g.fillText('ветер', 48, 100);
   }
   render(dt) {
-    const S = this.sim, p = this.sky.u.uSunDir.value; this.sky.update(this.t); this.talk.update(dt); this.boat.crew.quiet = this.talk.hold('crew'); this.me.quiet = this.talk.hold('me'); this.boat.update(S, this.t, Math.max(dt, .001)); this.me.update(this, this.t, dt); this.boat.g.updateMatrixWorld(true); this.land.update(this.t, S, this.boat, dt); this.spray.update(this, dt); this.camera(Math.max(dt, .001)); this.cam.updateMatrixWorld(); if (corsica) this.land.visibility(this.cam); this.talk.mix(); { const fp = this.view === 'fp'; this.main.update(dt, fp); this.jibR.update(dt, fp); }
+    const S = this.sim, p = this.sky.u.uSunDir.value; this.sky.update(this.t); this.talk.update(dt); for (const w of ['crew', 'me']) this.boat.cast[w].quiet = this.talk.hold(w); this.onboard.face(this.eyes === 'sheets'); this.boat.update(S, this.t, Math.max(dt, .001)); this.me.update(this, this.t, dt); this.boat.g.updateMatrixWorld(true); this.land.update(this.t, S, this.boat, dt); this.spray.update(this, dt); this.camera(Math.max(dt, .001)); this.cam.updateMatrixWorld(); if (corsica) this.land.visibility(this.cam); this.talk.mix(); { const fp = this.view === 'fp'; this.main.update(dt, fp); this.jibR.update(dt, fp); }
     this.sun.target.position.set(S.x, S.y + 3.5, S.z); this.sun.position.copy(this.sun.target.position).addScaledVector(p, 30); this.sun.updateMatrixWorld(); this.sun.target.updateMatrixWorld();
     const u = this.water.u; u.uBoatInv.value.copy(this.boat.g.matrixWorld).invert(); u.uBoatPos.value.set(S.x, S.y, S.z); this.r.info.reset(); this.water.simulate(this.t, dt, S); this.water.reflect(this.scene, this.cam); this.comp.render(dt);
   }

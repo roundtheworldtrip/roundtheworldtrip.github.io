@@ -103,8 +103,8 @@
   }
 
   // ---------- борт ----------
-  const ORDER = ['world', 'physics', 'sky', 'water', 'spray', 'talk', 'acts', 'face', 'man', 'deck', 'crew', 'skipper', 'boat', 'lines', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon', 'game'];
-  const put = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5ho2jh'; s.async = false; s.onload = ok; s.onerror = () => no(new Error(u)); document.head.append(s); });
+  const ORDER = ['world', 'physics', 'sky', 'water', 'spray', 'talk', 'acts', 'face', 'man', 'deck', 'crew', 'skipper', 'boat', 'lines', 'swap', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon', 'game'];
+  const put = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5jtpco'; s.async = false; s.onload = ok; s.onerror = () => no(new Error(u)); document.head.append(s); });
   let boarding = false, seen = null;
   async function board() {
     if (boarding) return; boarding = true; document.body.classList.add('boarding'); $('fail').hidden = true;

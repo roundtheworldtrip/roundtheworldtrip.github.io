@@ -36,15 +36,20 @@ class Trip extends Game {
     this.t = 40; this.last = 0; this.keys = {}; this.look = { y: 0, p: LOOK, ty: 0, tp: LOOK }; this.auto = true; this.fly = { p: new THREE.Vector3(), v: new THREE.Vector3(), y: 0, q: 0, ty: 0, tq: 0 };
     this.talk = new Talk(this); this.orb = { y: .75, p: .15, d: 15 }; this.view = 'orb'; this.side = -1; this.looked = 0; this.fov = FOV; this.hist = []; this.log = []; this.track = []; this.histT = 0; this.les = 0; this.windK = 2; this.sound = true; this.paused = true; this.snap = true;
     this.main = new Line(this, 1, [0x2a62b8, '#2d62ad']); this.jibR = new Line(this, -1, [0xc0342c, '#b8322c']);
-    this.q = Math.min(devicePixelRatio || 1, 2); this.quality = new RenderScale(this.q); this.onboard = new Onboard(this); this.watch = this.boat.crew.watch = new Watch(); this.lookout = new Lookout();
+    this.q = Math.min(devicePixelRatio || 1, 2); this.quality = new RenderScale(this.q); this.helm = 'me'; this.swap = new Swap(this); this.onboard = new Onboard(this); this.watch = this.boat.crew.watch = new Watch(); this.lookout = new Lookout();
     this.eye = new THREE.Vector3(); this.cq = new THREE.Quaternion(); this.lockPsi = 0;
     this.lantern = new THREE.PointLight(0xffb669, 0, 7, 1.6); this.lantern.position.set(0, 2.35, 1.35); this.boat.g.add(this.lantern);
-    this.marks(); this.stars(); this.flakes(); this.input(cv); this.day = new Day(this); this.nature = new Nature(this); this.chat = new Chat(this);
+    this.dressed = {}; this.marks(); this.stars(); this.flakes(); this.input(cv); this.day = new Day(this); this.nature = new Nature(this); this.chat = new Chat(this);
     this.size(); addEventListener('resize', () => { if (!this.paused) this.size(); });
   }
   // ---------- то, что в игре писало на экран ----------
   label() { } tell() { } say() { } course() { } jibText() { } hud() { } lesson() { } onWatch() { }
   setLock() { } setSit(v) { this.me.sit = v; } setAuto() { this.auto = true; }
+  swapped() { }
+  // Поменялись местами. Камера остаётся у глаз того же человека, кружка у каждого своя.
+  traded(at, time) {
+    if (time && this.eyes) this.onboard.startTransition(1.1, 0); this.onboard.reset(); this.onboard.yaw = this.onboard.pitch = 0; this.look.ty = this.look.y = 0; this.look.tp = this.look.p = LOOK; this.fov = FOV; this.snap = true; this.rest = 110; this.day.trade();
+  }
   releaseInput() { this.main.release(); this.jibR.release(); }
   setView(v) {
     if (this.day.asleep && v === (this.day.asleep === 'me' ? 'fp' : 'crew')) v = this.view === 'cabin' && this.onboard.leaving ? 'orb' : 'cabin';      // чьими глазами смотрим, тот спит
@@ -59,13 +64,13 @@ class Trip extends Game {
     c.addEventListener('pointermove', e => {
       const d = P.get(e.pointerId); if (!d) return; const x = e.clientX - d[0], y = e.clientY - d[1]; d[0] = e.clientX; d[1] = e.clientY; way += Math.hypot(x, y);
       if (P.size > 1) { const [a, b] = [...P.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) this.near(gap / g); gap = g; return; }
-      if (this.view === 'fp') { this.look.ty = clamp(this.look.ty + x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp + y * .0036, DOWN, 1.35); } else if (this.view === 'crew' || this.view === 'cabin') this.onboard.drag(x, y); else { this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); }
+      if (this.eyes === 'helm') { this.look.ty = clamp(this.look.ty - x * .0042, -2.9, 2.9); this.look.tp = clamp(this.look.tp - y * .0036, DOWN, 1.35); } else if (this.eyes || this.view === 'cabin') this.onboard.drag(x, y); else { this.orb.y -= x * .005; this.orb.p = clamp(this.orb.p + y * .004, .03, 1.2); }
     });
     for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, e => { P.delete(e.pointerId); gap = 0; if (n === 'pointerup' && way < 6 && this.view === 'cabin') this.onboard.hit(e.clientX, e.clientY); });
     for (const n of ['keydown', 'keyup']) addEventListener(n, e => { if (this.view === 'cabin' || n === 'keyup') this.keys[e.code] = n === 'keydown'; });      // по каюте можно пройтись
     c.addEventListener('wheel', e => { e.preventDefault(); this.near(1 + e.deltaY * .001); }, { passive: false });
   }
-  near(k) { if (this.view === 'fp') this.fov = clamp(this.fov * k, 24, 86); else if (this.view === 'crew' || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom * k, 36, 90); else this.orb.d = clamp(this.orb.d * k, 6, 70); }
+  near(k) { if (this.eyes === 'helm') this.fov = clamp(this.fov * k, 24, 86); else if (this.eyes || this.view === 'cabin') this.onboard.zoom = clamp(this.onboard.zoom * k, 36, 90); else this.orb.d = clamp(this.orb.d * k, 6, 70); }
 
   // ---------- погода и свет ----------
   weather(now) {
@@ -84,9 +89,10 @@ class Trip extends Game {
   // и называться SAILOR_COLD и PLAYER_COLD, тогда ниже 10 градусов наденем их.
   dress(temp) {
     const cold = temp != null && temp < (this.cold ? 12 : 10); this.cold = cold; if (this.fall === 'rain') this.wet = Date.now(); const wet = Date.now() - (this.wet || 0) < 12e5;      // дождевик снимают минут через двадцать после дождя
-    for (const [who, id] of [[this.boat.crew, 'SAILOR'], [this.me, 'PLAYER']]) {
-      const want = wet && WARDROBE[id + '_RAIN'] ? id + '_RAIN' : cold && WARDROBE[id + '_COLD'] ? id + '_COLD' : id; if (who.outfit === want || who.loading === want) continue; who.loading = want;
-      who.ready = loadScript(WARDROBE[want]).then(() => { if (who.loading !== want || !self[want]) return; if (who.man) { who.g.remove(who.man.root); who.man.root.traverse(o => { o.geometry?.dispose(); }); who.man = null; } who.wear(want); who.outfit = want; delete scripts[WARDROBE[want]]; this.water.mats = null; this.onboard.face(this.view === 'crew'); if (who === this.me) this.me.hid = null; }).catch(() => { who.loading = null; });
+    // Пока модель едет, люди могли поменяться местами: кто где, смотрим в cast, когда она приехала.
+    for (const [name, id] of [['crew', 'SAILOR'], ['me', 'PLAYER']]) {
+      const who = this.boat.cast[name], want = wet && WARDROBE[id + '_RAIN'] ? id + '_RAIN' : cold && WARDROBE[id + '_COLD'] ? id + '_COLD' : id; if (who.outfit === want || who.loading === want) continue; who.loading = want;
+      this.dressed[name] = loadScript(WARDROBE[want]).then(async () => { while (this.swap.busy) await new Promise(r => setTimeout(r, 500)); const who = this.boat.cast[name]; if (who.loading !== want || !self[want]) return; if (who.man) { who.g.remove(who.man.root); who.man.root.traverse(o => { o.geometry?.dispose(); }); who.man = null; } who.wear(want); who.outfit = want; delete scripts[WARDROBE[want]]; this.water.mats = null; if (who === this.me) this.me.hid = null; }).catch(() => { this.boat.cast[name].loading = null; });
     }
   }
   marks() {
@@ -112,7 +118,7 @@ class Trip extends Game {
   async enter() {                          // сел на борт: строим берег вокруг нынешнего места
     // Простые фигуры из игры на сайте не показываем: пока едут настоящие модели, держим заставку. Не доехали за минуту, палуба пока пустая.
     for (const p of [this.boat.crew, this.me]) if (!p.man) for (const o of p.g.children) if (o !== p.cig) o.visible = false;
-    if (!this.mapBase) this.chart(); const c = this.track3(), limit = new Promise(r => setTimeout(r, 6e4)); this.dress(c.go.wx?.temp); await Promise.race([document.fonts.load('700 40px Golos', 'ТверьAa'), new Promise(r => setTimeout(r, 4000))]).catch(() => 0); await this.rebuild(c, true); await Promise.race([Promise.all([this.boat.crew.ready, this.me.ready]), limit]); if (!document.body.classList.contains('aboard')) return; this.paused = false; this.size(); this.last = 0; this.r.setAnimationLoop(n => this.frame(n));
+    if (!this.mapBase) this.chart(); const c = this.track3(), limit = new Promise(r => setTimeout(r, 6e4)); this.dress(c.go.wx?.temp); await Promise.race([document.fonts.load('700 40px Golos', 'ТверьAa'), new Promise(r => setTimeout(r, 4000))]).catch(() => 0); await this.rebuild(c, true); await Promise.race([Promise.all([this.dressed.crew, this.dressed.me]), limit]); if (!document.body.classList.contains('aboard')) return; this.paused = false; this.size(); this.last = 0; this.r.setAnimationLoop(n => this.frame(n));
   }
   leave() { this.paused = true; this.chat.step(); this.r.setAnimationLoop(null); this.hear(); this.ac?.suspend(); }
   async rebuild(c, first) {
@@ -150,11 +156,11 @@ class Trip extends Game {
   // ---------- ход ----------
   control(dt) {
     const S = this.sim, c = this.cur = this.track3(), go = c.go; this.lockPsi = wrapPi((go.course - this.frameW) * RAD);
-    S.helmCmd = clamp(wrapPi(this.lockPsi - S.psi) * 1.2 - S.r * 2.4, -.42, .42); this.day.tick(!this.t0 || this.hold); this.t0 = 1; if (this.day.asleep) this.day.trim(dt); else this.boat.crew.sheets(this, dt, [0, 0]);
+    S.helmCmd = clamp(wrapPi(this.lockPsi - S.psi) * 1.2 - S.r * 2.4, -.42, .42); this.day.tick(!this.t0 || this.hold); this.t0 = 1; this.swap.step(dt); this.boat.crew.sheets(this, dt, [0, 0]); const busy = this.swap.busy;
     const motor = go.mode === 'motor' || go.mode === 'lock'; S.approach = clamp((S.approach || 0) + (motor ? dt : -dt) / 7, 0, 1); S.jibSet = 1;
     // раз в несколько минут присаживается к столику, потом возвращается к штурвалу
-    this.rest = (this.rest ?? 70) - dt; if (this.rest < 0 && !this.day.asleep && !this.me.act && this.view !== 'fp') { this.me.sit = !this.me.sit && go.mode !== 'tack'; this.rest = this.me.sit ? 150 : 110; if (this.me.sit && !this.me.has) setTimeout(() => this.me.put(), 9000); } if (this.view === 'fp' && !this.me.act && this.day.asleep !== 'me') this.me.sit = false;
-    if ((this.me.sit || this.day.asleep === 'crew') && this.me.has && !this.me.act && Math.random() < dt / 24) this.me.drink();
+    this.rest = (this.rest ?? 70) - dt; if (this.rest < 0 && !busy && !this.day.asleep && !this.me.act && this.eyes !== 'helm') { this.me.sit = !this.me.sit && go.mode !== 'tack'; this.rest = this.me.sit ? 150 : 110; if (this.me.sit && !this.me.has) setTimeout(() => { if (!this.swap.busy && !this.me.has) this.me.put(); }, 9000); } if (this.eyes === 'helm' && !busy && !this.me.act) this.me.sit = false;
+    if (!busy && (this.me.sit || this.day.asleep || this.swap.at === 'crew') && this.me.has && !this.me.act && Math.random() < dt / 24) this.me.drink();
   }
   advance(dt) {
     const S = this.sim, c = this.cur, q = this.frameF.xz(...this.voy.route.place(c.s, c.y)); this.main.run(dt); this.jibR.run(dt); S.waves(this.t);
@@ -167,9 +173,10 @@ class Trip extends Game {
     const turned = c.go.wx ? Math.abs(VOY.wrap(c.go.wx.wd - this.frameW)) > 14 : false; if (!this.busy && (Math.max(Math.abs(S.x), Math.abs(S.z)) > SIZE / 2 - 420 || turned)) this.rebuild(c).catch(e => { console.warn(e); this.busy = true; setTimeout(() => { this.busy = false; }, 30000); });
   }
   camera(dt) {
-    this.day.after(dt); super.camera(dt); const C = this.cam; if (this.view === 'cabin') return;
+    this.day.after(dt); super.camera(dt); const C = this.cam; if (this.view === 'cabin') { if (this.day.asleep) this.boat.crew.g.visible = true; return; }
     // Ближняя граница кадра: чем она дальше, тем точнее глубина вдали. При 9 см дома за километр мерцали.
-    const hand = this.view === 'crew' ? this.boat.crew.act || this.boat.crew.near > .02 : this.view === 'fp' ? this.me.act || this.me.near > .02 : false; C.near = this.view === 'orb' ? 1.2 : hand ? C.near : Math.max(C.near, .14); C.updateProjectionMatrix();
+    const hand = this.eyes === 'sheets' ? this.boat.crew.act || this.boat.crew.near > .02 : this.eyes === 'helm' ? this.me.act || this.me.near > .02 : false; C.near = this.view === 'orb' ? 1.2 : hand ? C.near : Math.max(C.near, .14); C.updateProjectionMatrix();
+    if (this.eyes === 'helm' && this.me.teeth) this.me.cig.visible = false;      // сигарета в зубах: себе под нос не смотрим
     if (this.view !== 'orb') return;
     const g = bed(C.position.x, C.position.z) + 1.6; if (g > C.position.y) { C.position.y = g; C.lookAt(this.sim.x, this.sim.y + 2.7, this.sim.z); C.updateMatrixWorld(true); }
   }
@@ -187,4 +194,4 @@ class Trip extends Game {
 // Модели людей и голоса грузятся отдельно, чтобы вид открылся быстрее.
 const WARDROBE = { SAILOR: 'js/game/sailor-model.js', PLAYER: 'js/game/player-model.js', SAILOR_COLD: 'js/game/sailor-cold.js', PLAYER_COLD: 'js/game/player-cold.js', SAILOR_RAIN: 'js/game/sailor-rain.js', PLAYER_RAIN: 'js/game/player-rain.js' };
 const scripts = {};
-function loadScript(u) { return scripts[u] || (scripts[u] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5ho2jh'; s.onload = ok; s.onerror = () => { delete scripts[u]; no(new Error(u)); }; document.head.append(s); })); }
+function loadScript(u) { return scripts[u] || (scripts[u] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5jtpco'; s.onload = ok; s.onerror = () => { delete scripts[u]; no(new Error(u)); }; document.head.append(s); })); }

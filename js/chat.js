@@ -12,7 +12,7 @@ class Chat {
     this.T = T; this.past = []; this.told = 0; this.v = new THREE.Vector3(); this.w = new THREE.Vector3(); const e = this.el = document.createElement('div'); e.id = 'think'; e.setAttribute('aria-hidden', 'true'); document.body.append(e);
     const K = T.talk, start = K.start.bind(K), D = this; K.start = function (w, lau) { start(w, lau); if (!lau) D.phrase(w); };
     const end = K.end.bind(K); K.end = function () { end(); if (this.left <= 0) { this.wait = rnd(16, 42); D.topic = null; } };
-    for (const [k, p] of [['crew', T.boat.crew], ['me', T.me]]) { const aim = p.aim; p.aim = function (o) { const L = this.life, at = D.gaze(k); if (at) { L.to = 'man'; L.tt = .35; return aim.call(this, at); } return aim.call(this, o); }; }
+    for (const p of [T.boat.crew, T.me]) { const aim = p.aim; p.aim = function (o) { const L = this.life, at = D.gaze(T.boat.cast.crew === this ? 'crew' : 'me'); if (at) { L.to = 'man'; L.tt = .35; return aim.call(this, at); } return aim.call(this, o); }; }
   }
   // Всё, о чём сейчас можно поговорить: [значок, вес, где это в мире]
   list() {
