@@ -1,0 +1,254 @@
+// Обе камеры движутся в осях корпуса. При качке фильтруем поворот,
+// но точка наблюдения остаётся на яхте даже во время быстрого поворота.
+'use strict';
+class Onboard {
+  constructor(game) {
+    this.g = game;
+    this.eye = new THREE.Vector3();
+    this.dir = new THREE.Vector3();
+    this.euler = new THREE.Euler(0, 0, 0, 'YXZ');
+    this.flat = new THREE.Quaternion();
+    this.ray = new THREE.Raycaster(); this.ray.layers.enable(1);
+    this.pointer = new THREE.Vector2();
+    this.walk = new THREE.Vector3();
+    this.velocity = new THREE.Vector3();
+    this.depth = this.progress = this.seated = 0;
+    this.reset();
+  }
+  reset() {
+    this.turn = this.tilt = 0;
+    this.zoom = 76;
+  }
+  drag(x, y) {
+    if (this.g.view === 'cabin' && (this.progress < 1 || this.leaving)) return;
+    this.turn -= x * .0046;
+    this.tilt = clamp(this.tilt - y * .0043, -1.32, 1.53);
+  }
+  // Меняем только запись цвета и глубины. Полная фигура по-прежнему отбрасывает тень.
+  face(first) {
+    const c = this.g.boat.crew;
+    if (c.man) {
+      for (const mesh of c.man.mesh) if (mesh.name !== 'Body') {
+        mesh.material.colorWrite = mesh.material.depthWrite = !first;
+      }
+    } else c.head.visible = !first;
+  }
+  mode(view, from) {
+    const g = this.g, b = g.boat;
+    this.transition = null;
+    b.me.g.visible = true;
+    if (view === 'crew' || view === 'cabin') {
+      this.reset();
+      this.yaw = this.pitch = 0;
+    }
+    if (view === 'cabin') {
+      if (!this.room) this.room = new Saloon(g);
+      this.previous = from;
+      if (from === 'fp' || from === 'crew') this.startTransition(.85);
+      this.leaving = false;
+      this.walk.set(0, .92, .545);
+      this.velocity.set(0, 0, 0);
+      this.seat = this.seated = 0;
+      this.room.root.visible = true;
+      b.shell.visible = false;
+      this.lockedHere = g.lockPsi == null && !g.passage && !g.sim.mooring;
+      if (this.lockedHere) g.setLock(true);
+      this.course = g.lockPsi;
+      $('map').hidden = true;
+      $('sofa').textContent = 'Сесть за стол';
+      g.label('vCabin', 'На палубу');
+      this.hint = true;
+    } else if (from === 'cabin') {
+      if (this.leaving && (view === 'fp' || view === 'crew')) this.startTransition(.8);
+      this.room.root.visible = false;
+      b.crew.g.visible = b.crew.smoke.visible = g.spray.pts.visible = true;
+      b.shell.visible = b.boards.visible = true;
+      b.boards.position.y = b.slider.position.z = this.depth = this.progress = 0;
+      if (this.lockedHere && g.lockPsi === this.course && !g.passage && !g.sim.mooring) g.setLock(false);
+      g.label('vCabin', 'В кают-компанию');
+      $('say').classList.remove('on');
+    }
+    this.face(view === 'crew');
+  }
+  // Обе позы сохраняем относительно яхты. При переходе через кокпит
+  // камера делает небольшую дугу над столом, даже на ходу и при крене.
+  startTransition(duration) {
+    const { cam, boat } = this.g;
+    this.transition = {
+      p: boat.g.worldToLocal(cam.position.clone()),
+      q: boat.g.quaternion.clone().invert().multiply(cam.quaternion),
+      fov:cam.fov, elapsed:0, duration
+    };
+  }
+  blend(dt) {
+    const a = this.transition;
+    if (!a) return;
+    const { cam, boat } = this.g;
+    a.elapsed += dt;
+    const k = smooth(0, a.duration, a.elapsed);
+    const pos = this.dir.copy(a.p);
+    pos.y += .35 * k;
+    cam.position.lerp(pos.applyMatrix4(boat.g.matrixWorld), 1-k);
+    cam.quaternion.slerp(this.flat.copy(boat.g.quaternion).multiply(a.q), 1-k);
+    cam.fov = lerp(a.fov, cam.fov, k);
+    if (k === 1) this.transition = null;
+  }
+  hatch() {
+    if (this.g.view !== 'cabin') this.g.setView('cabin');
+    else {
+      this.leaving = !this.leaving;
+      if (this.leaving) {
+        this.seat = 0;
+        this.yaw = wrapPi(this.yaw);
+        this.reset();
+        $('sofa').textContent = 'Сесть за стол';
+        $('map').hidden = true;
+        this.g.releaseInput();
+      }
+    }
+  }
+  sit(side) {
+    if (this.progress < 1 || this.leaving) return;
+    this.seat = this.seat ? 0 : side || (this.walk.x > 0 ? 1 : -1);
+    this.reset();
+    this.velocity.set(0, 0, 0);
+    $('sofa').textContent = this.seat ? 'Встать' : 'Сесть за стол';
+  }
+  hit(x, y) {
+    const g = this.g;
+    if (g.paused || g.framed || g.view === 'menu') return;
+    this.pointer.set(2 * x / innerWidth - 1, 1 - 2 * y / innerHeight);
+    const ray = this.ray;
+    ray.setFromCamera(this.pointer, g.cam);
+    if (g.view === 'cabin') {
+      if (this.progress < 1 || this.leaving) return;
+      const hit = ray.intersectObjects(this.room.targets, false)[0];
+      if (!hit) return;
+      const { action } = hit.object.userData;
+      if (action === 'map') $('bMap').click();
+      else if (action === 'deck') this.hatch();
+      else this.sit(action);
+    } else {
+      // Не открываем люк через корпус, если кликнули снаружи.
+      const p = g.boat.g.worldToLocal(this.dir.copy(g.cam.position));
+      if (p.z > 1 && p.z < 4.2 && Math.abs(p.x) < 1.35 && ray.intersectObject(g.boat.boards)[0]) this.hatch();
+    }
+  }
+  crew(dt) {
+    const g = this.g, c = g.boat.crew, m = c.man, C = g.cam;
+    this.face(true);
+    const v = this.dir, eye = this.eye;
+    if (m) {
+      eye.copy(m.eyeCenter).sub(m.p0.Head).applyQuaternion(m.D.Head).add(m.P.Head).applyMatrix4(c.g.matrix);
+      v.set(m.gaze.x * .65, m.gaze.y * .65, 1).applyQuaternion(m.D.Head);
+    } else {
+      eye.copy(c.hp);
+      v.set(0, 0, 1);
+    }
+    v.applyQuaternion(c.g.quaternion).normalize();
+    // Не повторяем каждый кивок и движение зрачков. На манёвре переводим
+    // взгляд к рабочей руке, на подаче — к чаше бокала.
+    let yaw = Math.atan2(-v.x, -v.z), pitch = clamp(Math.asin(v.y) - .23, -.75, .12);
+    const line = c.line;
+    if (line && c.wk > 0) {
+      const t = smooth(.25, .92, c.wk);
+      v.set(line.wx, line.y0 + .14, line.wz + .06).sub(eye);
+      yaw += wrapPi(Math.atan2(-v.x, -v.z) - yaw) * t;
+      pitch = lerp(pitch, Math.atan2(v.y, Math.hypot(v.x, v.z)) + .07, t);
+    } else if (c.clock % 50 >= 40) {
+      const f = c.clock % 10, t = smooth(1.05, 2.67, f) * (1 - smooth(5.55, 7.1, f)) * c.fr;
+      if (c.forMe) v.copy(MINE);
+      else v.copy(c.mug.position).applyMatrix4(c.seat.matrix);
+      v.y += MUG.h + .04;
+      v.sub(eye);
+      yaw += wrapPi(Math.atan2(-v.x, -v.z) - yaw) * t;
+      pitch = lerp(pitch, Math.atan2(v.y, Math.hypot(v.x, v.z)), t);
+    }
+    const ease = g.snap ? 1 : 1 - Math.exp(-dt * 5.4);
+    this.autoYaw = g.snap ? yaw : this.autoYaw + clamp(wrapPi(yaw - this.autoYaw) * ease, -dt * 3.2, dt * 3.2);
+    this.autoPitch = g.snap ? pitch : lerp(this.autoPitch, pitch, ease);
+    this.look(dt);
+    this.flat.setFromEuler(this.euler.set(0, -g.sim.psi, 0, 'YXZ'));
+    C.quaternion.copy(g.boat.g.quaternion).slerp(this.flat, .63);
+    C.quaternion.multiply(this.flat.setFromEuler(this.euler.set(clamp(this.pitch + this.autoPitch, -1.43, 1.34), this.yaw + this.autoYaw, 0)));
+    C.position.copy(eye).applyMatrix4(g.boat.g.matrixWorld);
+    C.near = .036;
+    C.fov = g.snap ? this.zoom : lerp(C.fov, this.zoom, 1 - Math.exp(-dt * 12));
+    g.snap = false;
+  }
+  look(dt) {
+    const k = 1 - Math.exp(-dt * 14);
+    const speed = this.g.view === 'cabin' && this.leaving ? 3.8 : 6.8;
+    this.yaw += clamp(wrapPi(this.turn - this.yaw) * k, -speed * dt, speed * dt);
+    this.pitch += clamp((this.tilt - this.pitch) * k, -speed * dt, speed * dt);
+  }
+  move(dt) {
+    const p = this.walk, keys = this.g.keys, v = this.velocity;
+    const held = (a, b) => keys[a] || keys[b] ? 1 : 0;
+    const x = held('KeyD','ArrowRight') - held('KeyA','ArrowLeft');
+    const z = held('KeyS','ArrowDown') - held('KeyW','ArrowUp');
+    if ((x || z) && this.seat) this.sit();
+    if (this.seat || this.seated > 0) return;
+    const target = this.dir.set(x, 0, z).clampLength(0, 1).multiplyScalar(.73);
+    target.applyEuler(this.euler.set(0, this.yaw, 0));
+    v.lerp(target, 1 - Math.exp(-dt * 11));
+    // Проходы с двух сторон от стола. Скользим вдоль препятствия.
+    const nx = clamp(p.x + dt * v.x, -.446, .446);
+    if (p.z >= -.14 || Math.abs(nx) > .305) p.x = nx;
+    const nz = clamp(p.z + dt * v.z, -.925, .58);
+    if (nz >= -.14 || Math.abs(p.x) > .305) p.z = nz;
+  }
+  cabin(dt) {
+    const g = this.g, C = g.cam, b = g.boat, p = this.walk;
+    this.look(dt);
+    this.seated = clamp(this.seated + (this.seat ? dt : -dt) / .95, 0, 1);
+    if (this.seat) this.bench = this.seat;
+    if (this.leaving) {
+      // Сначала проходим по проходу к трапу, затем поднимаемся.
+      if (this.seated === 0) {
+        p.z += clamp(.545 - p.z, -dt * 1.35, dt * 1.35);
+        if (p.z >= -.13) p.x -= clamp(p.x, -dt * 1.25, dt * 1.25);
+        if (p.z >= .545 && Math.abs(p.x) < .001) this.progress -= dt / 1.75;
+      }
+      if (this.progress <= 0) {
+        g.setView(this.previous);
+        g.camera(dt, true);
+        return;
+      }
+    } else {
+      this.progress = Math.min(1, this.progress + dt / 1.95);
+      if (this.progress === 1) {
+        if (this.hint) {
+          this.hint = false;
+          g.say(matchMedia('(pointer:coarse)').matches ? 'Проведите для осмотра. Коснитесь дивана или карты' : 'WASD — пройти · X — сесть · J — на палубу');
+        }
+        this.move(dt);
+      }
+    }
+    const t = this.progress, down = this.depth = smooth(.26, 1, t);
+    // Если начали от глаз матроса, показываем его снова после спуска.
+    // От штурвала обходим его плечо со свободной стороны люка.
+    b.crew.g.visible = b.crew.smoke.visible = this.previous !== 'crew' || t > .87;
+    b.me.g.visible = this.previous !== 'fp' || t > .72;
+    g.spray.pts.visible = false;
+    b.slider.position.z = -.44 * smooth(.09, .43, t);
+    b.boards.position.y = -.78 * smooth(.095, .39, t);
+    b.boards.visible = t < .39;
+    const sit = smooth(0, 1, this.seated), side = this.bench || 1;
+    this.eye.copy(p).lerp(this.dir.set(side * .526, 1.014, -.46), sit);
+    this.eye.y += .026 * Math.sin(sit * Math.PI);
+    this.eye.lerp(this.dir.set(0, 1.563, 1.304), 1 - down);
+    const around = smooth(.18, .86, b.crew.wk) * (1 - smooth(.03, .52, down));
+    this.eye.x -= .251 * around * b.crew.wl;
+    this.eye.z -= Math.sin(down * Math.PI) * .092;
+    C.position.copy(this.eye).applyMatrix4(b.g.matrixWorld);
+    const pitch = lerp(-.65, this.pitch - .262 - sit * .205, down);
+    const bearing = (this.yaw + sit * side * 1.49) * down - .30 * around * b.crew.wl;
+    C.quaternion.copy(b.g.quaternion).multiply(this.flat.setFromEuler(
+      this.euler.set(clamp(pitch, -1.44, 1.32), bearing, 0)));
+    C.fov = lerp(78, this.zoom + (C.aspect < 1 ? 12 : 0), down);
+    C.near = .016;
+    this.room.update(g, dt);
+    g.snap = false;
+  }
+}
