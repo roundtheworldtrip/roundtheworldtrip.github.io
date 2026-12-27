@@ -23,33 +23,50 @@ class Life {
   get nx() { if (this.real) return this.e * .035; const n = this.nod; return (n < .9 ? .085 * Math.sin(n / .9 * Math.PI * 4 - Math.PI / 2) + .085 : 0) * (n < .9 ? 1 - n / .9 : 0) + this.e * .075 - this.lau * (.13 + .035 * Math.sin(this.p * 16)); }      // кивки, живость речи и смех: наклон головы
   get tx() { if (this.real) return -.010 * this.br; return -.010 * this.br + .018 * this.e - this.lau * (.05 + .016 * Math.sin(this.p * 16)); }      // то же для корпуса
 }
+// Вид реплики в voices.js: речь, смех, спор, короткий отклик.
+const SAY = 0, LAUGH = 1, ARGUE = 2, NOD = 3;
 class Talk {
-  constructor(G) { this.G = G; this.v = {}; this.who = null; this.next = null; this.left = 0; this.wait = 7; this.late = 0; this.at = this.len = 0; this.laugh = false; this.bag = { crew: [[], []], me: [[], []] }; this.src = null; this.p = new THREE.Vector3(); }
+  constructor(G) { this.G = G; this.v = {}; this.who = this.clip = this.next = null; this.left = 0; this.wait = 7; this.late = 0; this.at = this.len = 0; this.rate = 1; this.laugh = false; this.kind = SAY; this.mood = SAY; this.calm = 0; this.src = null; this.warm = []; this.p = new THREE.Vector3(); this.heard = { n: 0, crew: {}, me: {} }; try { const h = JSON.parse(localStorage.getItem('parusnik.talk')); if (h && h.n >= 0 && h.crew && h.me) this.heard = h; } catch (e) { } }
   man(w) { return this.G.boat.cast[w]; }
   other(w) { return w === 'crew' ? 'me' : 'crew'; }
   load() {                                // голоса пришли и звук разрешён
     const D = self.VOICES, A = this.G.ac; if (!D || !A) return; self.VOICES = null;
-    for (const w in D) { const b = Uint8Array.from(atob(D[w].mp3), c => c.charCodeAt(0)).buffer; A.decodeAudioData(b, B => { const a = B.getChannelData(0), H = B.sampleRate / 50 | 0, e = new Float32Array(Math.ceil(a.length / H)); let m = 0; for (let i = 0; i < e.length; i++) { let s = 0; for (let k = i * H; k < Math.min(a.length, (i + 1) * H); k++) s += a[k] * a[k]; e[i] = Math.sqrt(s / H); m = Math.max(m, e[i]); } for (let i = 0; i < e.length; i++) e[i] = Math.min(1, e[i] / m * 1.6); this.v[w] = { B, e, seg: D[w].seg }; }, () => { }); }
+    for (const w in D) this.v[w] = D[w].map(([id, kind, len, mp3]) => ({ id, kind, len, mp3 }));
     this.out = A.createGain(); this.lp = A.createBiquadFilter(); this.lp.type = 'lowpass'; this.pan = A.createStereoPanner ? A.createStereoPanner() : null; this.out.gain.value = 0; this.out.connect(this.lp); (this.pan ? this.lp.connect(this.pan) : this.lp).connect(this.G.deckSound.master);
+  }
+  // Реплика раскрывается перед самым звуком, в памяти остаются только последние.
+  open(c) {
+    if (c.B || c.wait) return; c.wait = true; const free = () => { c.wait = false; };
+    this.G.ac.decodeAudioData(Uint8Array.from(atob(c.mp3), x => x.charCodeAt(0)).buffer, B => {
+      const a = B.getChannelData(0), H = B.sampleRate / 50 | 0, e = new Float32Array(Math.ceil(a.length / H)); let m = 1e-6; for (let i = 0; i < e.length; i++) { let s = 0; for (let k = i * H; k < Math.min(a.length, (i + 1) * H); k++) s += a[k] * a[k]; e[i] = Math.sqrt(s / H); m = Math.max(m, e[i]); } for (let i = 0; i < e.length; i++) e[i] = Math.min(1, e[i] / m * 1.4);
+      c.B = B; c.e = e; free(); this.warm.push(c); if (this.warm.length > 6) { const o = this.warm.shift(); if (o !== this.clip) o.B = o.e = null; else this.warm.push(o); }
+    }, free);
+  }
+  // Следующая реплика: только из тех, чью интонацию дольше всего не слышали ни от одного из двоих, а среди них та, что звучала реже.
+  // Счёт хранится между заходами в игру, поэтому новый заход не начинается с тех же реплик.
+  pick(w, kind, fit = () => true) {
+    const mine = this.heard[w], his = this.heard[this.other(w)], use = (h, c) => h[c.id]?.[0] || 0, all = c => use(mine, c) + use(his, c), last = c => Math.max(mine[c.id]?.[1] || 0, his[c.id]?.[1] || 0), least = (a, f) => { const m = Math.min(...a.map(f)); return a.filter(c => f(c) === m); };
+    let a = this.v[w].filter(c => c.kind === kind && fit(c)); if (!a.length) return null;
+    a.sort((x, y) => last(x) - last(y)); const edge = last(a[Math.floor((a.length - 1) * .4)]); a = least(least(a.filter(c => last(c) <= edge), all), c => use(mine, c));
+    const c = a[Math.floor(Math.random() * a.length)]; mine[c.id] = [use(mine, c) + 1, ++this.heard.n]; try { localStorage.setItem('parusnik.talk', JSON.stringify(this.heard)); } catch (e) { } return c;
   }
   get ready() { return !!(this.v.crew && this.v.me); }
   away(w) { const p = this.man(w); return p === this.G.boat.crew ? p.wk > 0 || p.want || p.fr < 1 : false; }      // кто-то у лебёдки: разговор ждёт
   // просит не подносить бокал и сигарету ко рту: человек говорит или сейчас ответит
   hold(w) { return this.who === w || !this.who && this.left > 0 && this.next === w && this.wait < 1.2; }
-  start(w, lau) {
-    const v = this.v[w], bag = this.bag[w][lau ? 1 : 0]; if (!bag.length) { v.seg.forEach((s, i) => { if (!!s[2] === !!lau) bag.push(i); }); bag.sort(() => Math.random() - .5); } const s = v.seg[bag.pop()]; this.who = w; this.from = s[0]; this.len = s[1]; this.at = 0; this.laugh = !!lau; this.late = 0;
-  }
-  play(v) {
+  start(w, kind) { this.speak(w, this.pick(w, kind) || this.pick(w, SAY)); }
+  speak(w, c) { this.who = w; this.clip = c; this.kind = c.kind; this.at = 0; this.len = c.len; this.rate = rnd(.97, 1.03); this.laugh = c.kind === LAUGH; this.late = 0; this.open(c); }
+  play(c) {
     const A = this.G.ac, s = this.src = A.createBufferSource(), g = this.sg = A.createGain();
-    const n = A.currentTime, duration = Math.max(.05, this.len - this.at);
-    s.buffer = v.B;
+    const n = A.currentTime, duration = Math.max(.05, (this.len - this.at) / this.rate);
+    s.buffer = c.B; s.playbackRate.value = this.rate;
     g.gain.setValueAtTime(0, n);
     g.gain.linearRampToValueAtTime(1, n + .012);
     g.gain.setValueAtTime(1, n + duration - .024);
     g.gain.linearRampToValueAtTime(0, n + duration);
     s.connect(g).connect(this.out);
-    s.start(n, this.from + this.at, duration);
-    this.t0 = n - this.at;
+    s.start(n, this.at); s.stop(n + duration);
+    this.t0 = n - this.at / this.rate;
   }
   mute(f) {
     if (!this.src) return;
@@ -68,27 +85,35 @@ class Talk {
     this.calling = false; this.pending = true;
   }
   answer() {
-    const clips = this.v.crew.seg.filter(s => !s[2] && s[1] < 2.85 && s[0] !== this.from);
     this.pending = false;
-    if (!clips.length) return;
-    [this.from, this.len] = clips[Math.floor(Math.random() * clips.length)];
-    this.calling = true; this.at = 0; this.laugh = false;
-    this.who = 'crew'; this.left = 1;
+    const c = this.pick('crew', SAY, c => c.len < 2.85); if (!c) return;
+    this.speak('crew', c); this.calling = true; this.left = 1;
   }
-  end() { this.calling = false; this.mute(.12); const w = this.who; this.who = null; this.left--; if (this.left <= 0) { const G = this.G; this.wait = G.les === LESSONS.length - 1 ? rnd(9, 24) : rnd(30, 55); return; } const same = Math.random() < .2; this.next = same ? w : this.other(w); this.wait = Math.random() < .12 ? rnd(1.6, 3) : same ? rnd(.35, .9) : rnd(.2, .9); this.joke = !same && !this.laugh && Math.random() < .16; }
+  end() {
+    this.calling = false; this.mute(.12); const w = this.who, G = this.G, was = this.kind; this.who = this.clip = null; this.left--;
+    if (this.left <= 0) { this.wait = G.les === LESSONS.length - 1 ? rnd(16, 45) : rnd(30, 55); return; }
+    // Спор идёт быстро, по очереди и кончается смехом. В обычном разговоре второй иногда смеётся или коротко отзывается.
+    if (this.mood === ARGUE) { this.next = this.other(w); this.turn = this.left === 1 ? LAUGH : ARGUE; this.wait = this.left === 1 ? rnd(.6, 1.2) : rnd(.1, .45); return; }
+    const same = Math.random() < .2, r = Math.random(); this.next = same ? w : this.other(w); this.wait = Math.random() < .12 ? rnd(1.6, 3) : same ? rnd(.35, .9) : rnd(.2, .9);
+    this.turn = same || was !== SAY ? SAY : r < .15 ? LAUGH : r < .31 ? NOD : SAY;
+  }
+  topic() {                               // о чём говорить: после трёх спокойных разговоров может завязаться спор
+    this.mood = ++this.calm > 3 && Math.random() < .5 ? ARGUE : SAY; if (this.mood === ARGUE) this.calm = 0;
+    this.left = this.mood === ARGUE ? 5 + (Math.random() * 3 | 0) : 4 + (Math.random() * 7 | 0); this.next = Math.random() < .5 ? 'crew' : 'me'; this.turn = this.mood; this.late = 0;
+  }
   update(dt) {
     const G = this.G, L = { crew: this.man('crew').life, me: this.man('me').life }; this.load(); if (!this.ready) return; const go = G.view !== 'menu' && dt > 0, A = G.ac;
     if (this.pending && (!G.watch.active || G.watch.age > 1)) this.pending = false;
     if (go && this.pending && this.man('crew').canCall) this.answer();
     if (!go) this.mute(.06);
     else if (this.who) {
-      const v = this.v[this.who]; if (this.calling ? !this.man('crew').canCall : this.man(this.who).mo > .35 || this.away(this.who) && this.at > .4 && this.man(this.who).wk > .5) this.end();
-      else { if (A.state === 'running') { if (!this.src) this.play(v); this.at = A.currentTime - this.t0; } else this.at += dt; if (this.at >= this.len) this.end(); }
+      const c = this.clip; if (this.calling ? !this.man('crew').canCall : this.man(this.who).mo > .35 || this.away(this.who) && this.at > .4 && this.man(this.who).wk > .5) this.end();
+      else { if (A.state === 'running') { if (!this.src && c.B) this.play(c); if (this.src) this.at = (A.currentTime - this.t0) * this.rate; else if (!c.wait && (this.late += dt) > .5) this.at = this.len; } else this.at += dt; if (this.at >= this.len) this.end(); }
     } else if (!G.watch.active && G.watch.brace < .42 && (this.wait -= dt) <= 0) {
-      if (this.left <= 0) { this.left = 4 + (Math.random() * 7 | 0); this.next = Math.random() < .5 ? 'crew' : 'me'; this.joke = false; this.late = 0; }
-      if (this.away('crew') || this.away('me')) this.wait = .6; else if (this.man(this.next).mo < .02) this.start(this.next, this.joke); else if ((this.late += dt) > 6) { this.late = 0; this.next = this.other(this.next); this.joke = false; }      // собеседник пьёт: продолжает второй
+      if (this.left <= 0) this.topic();
+      if (this.away('crew') || this.away('me')) this.wait = .6; else if (this.man(this.next).mo < .02) this.start(this.next, this.turn); else if ((this.late += dt) > 6) { this.late = 0; this.next = this.other(this.next); this.turn = this.mood; }      // собеседник пьёт: продолжает второй
     }
-    for (const w in L) { const l = L[w], me = this.who === w; l.say = me; l.hear = !me && (!!this.who || this.left > 0); l.laugh = me && this.laugh; l.fun = !me && !!this.who && this.laugh; l.amp = me ? this.v[w].e[(this.from + this.at) * 50 | 0] || 0 : 0; }
+    for (const w in L) { const l = L[w], me = this.who === w; l.say = me; l.hear = !me && (!!this.who || this.left > 0); l.laugh = me && this.laugh; l.fun = !me && !!this.who && this.laugh; l.amp = me && this.clip.e ? this.clip.e[this.at * 50 | 0] || 0 : 0; }
   }
   mix() {                                 // после того как камера встала на место
     if (!this.out || !this.who) return; const G = this.G, A = G.ac, n = A.currentTime, own = (G.view === 'fp' && this.who === 'me') || (G.view === 'crew' && this.who === 'crew'), p = this.p.copy(this.man(this.who).hp).applyMatrix4(G.boat.g.matrixWorld), d = own ? .3 : p.distanceTo(G.cam.position); p.applyMatrix4(G.cam.matrixWorldInverse);
