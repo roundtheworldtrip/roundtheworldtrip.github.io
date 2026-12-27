@@ -1,0 +1,109 @@
+// Проводка шкотов: верёвка от паруса идёт по крыше рубки через стопор на лебёдку, с неё к рулевому.
+// Стопор держит верёвку сам, но пускает её на себя. Открытый стопор отдаёт шкот: чем сильнее тянет парус, тем быстрее.
+// Слабую верёвку выбирают рукой, тугую крутят ручкой лебёдки.
+'use strict';
+const PULL = .15, TURN = .04;            // какую часть шкота выбирает один перехват и один оборот лебёдки
+class Line {
+  constructor(game, side, col) {
+    this.g = game; this.side = side; this.k = side > 0 ? 'm' : 'j'; this.prop = side > 0 ? 'sheet' : 'jib'; this.name = side > 0 ? 'гика-шкот' : 'стаксель-шкот';
+    this.s = 0; this.back = false; this.pay = 0; this.open = false; this.ease = false; this.ang = .9; this.drum = 0; this.lev = 0; this.act = 0; this.held = null; this.who = 'me'; this.H = new THREE.Vector3(0, 1.3, 1); this.busy = 0;
+    this.cx = side > 0 ? .56 : -.385; this.wx = side > 0 ? .47 : -.55; this.wz = .74; this.y0 = 1.285;
+    const G = this.grp = new THREE.Group(), M = game.boat.M; game.boat.g.add(G);
+    const add = (geo, mat, x, y, z, p) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (p || G).add(m); return m; };
+    const paint = new THREE.MeshStandardMaterial({ color: col[0], roughness: .45 }), steel = new THREE.MeshStandardMaterial({ color: 0xc3c8cc, roughness: .26, metalness: 1 });
+    // стопор: корпус, щёки, рычаг
+    this.cz = .24; add(new THREE.BoxGeometry(.056, .066, .19), M.black, this.cx, this.y0 + .036, this.cz); for (const s of [-1, 1]) add(new THREE.BoxGeometry(.004, .080, .20), steel, this.cx + s * .031, this.y0 + .040, this.cz);
+    this.lever = new THREE.Group(); this.lever.position.set(this.cx, this.y0 + .078, this.cz - .080); G.add(this.lever); add(new THREE.BoxGeometry(.046, .020, .175), paint, 0, .010, .086, this.lever); const tip = add(new THREE.CylinderGeometry(.015, .015, .056, 16), paint, 0, .014, .176, this.lever); tip.rotation.z = Math.PI / 2;
+    // направляющий блок на крыше
+    const blk = add(new THREE.CylinderGeometry(.040, .040, .030, 22), M.black, this.cx - side * .035, 1.325, -.255); blk.rotation.y = 0; add(new THREE.CylinderGeometry(.012, .012, .040, 12), steel, this.cx - side * .035, 1.325, -.255);
+    // лебёдка
+    this.win = new THREE.Group(); this.win.position.set(this.wx, this.y0, this.wz); G.add(this.win); add(new THREE.CylinderGeometry(.084, .090, .018, 30), M.black, 0, .009, 0, this.win);
+    const prof = [[.078, .018], [.076, .030], [.056, .044], [.052, .070], [.056, .100], [.074, .114], [.076, .126], [.060, .134], [0, .134]].map(p => new THREE.Vector2(...p)); this.dr = add(new THREE.LatheGeometry(prof, 40), steel, 0, 0, 0, this.win);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(new THREE.BoxGeometry(.006, .052, .006), M.steel, Math.cos(a) * .0535, .072, Math.sin(a) * .0535, this.dr); add(new THREE.BoxGeometry(.010, .003, .010), M.black, Math.cos(a) * .050, .1345, Math.sin(a) * .050, this.dr); }
+    // ручка лебёдки
+    this.han = new THREE.Group(); this.han.position.y = .150; this.win.add(this.han); add(new THREE.CylinderGeometry(.022, .026, .030, 18), M.steel, 0, 0, 0, this.han); add(new THREE.BoxGeometry(.215, .015, .026), M.steel, .105, .005, 0, this.han);
+    add(new THREE.CylinderGeometry(.0165, .0185, .105, 18), M.black, .205, .066, 0, this.han); add(new THREE.SphereGeometry(.0205, 18, 12), paint, .205, .122, 0, this.han).scale.y = .7;
+    // верёвка
+    this.SEG = 190; this.RAD = 8; const n = (this.SEG + 1) * (this.RAD + 1), geo = this.geo = new THREE.BufferGeometry(); for (const [k, c] of [['position', 3], ['normal', 3], ['uv', 2]]) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * c), c));
+    const I = []; for (let i = 0; i < this.SEG; i++) for (let j = 0; j < this.RAD; j++) { const a = i * (this.RAD + 1) + j, b = a + this.RAD + 1; I.push(a, a + 1, b, b, a + 1, b + 1); } geo.setIndex(I);
+    this.tex = canvasTex(64, 512, (c, w, h) => { c.fillStyle = col[1]; c.fillRect(0, 0, w, h); c.lineWidth = 7; for (let i = -8; i < 40; i++) { c.strokeStyle = i % 4 === 0 ? '#f4f6f8' : i % 2 ? 'rgba(0,0,0,.20)' : 'rgba(255,255,255,.22)'; c.beginPath(); c.moveTo(0, i * 16); c.lineTo(w, i * 16 + 64); c.stroke(); } c.fillStyle = '#f2ead2'; c.fillRect(0, 236, w, 40); }, true);
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: this.tex, roughness: .92, side: THREE.DoubleSide })); G.add(this.mesh);
+    // Бухта на банке. Радиус и высота меняются непрерывно.
+    const coil = [];
+    for (let i=0;i<=108;i++) {
+      const t=i/108, a=t*12*Math.PI-.72;
+      const r=.117-.013*t+.004*Math.sin(2*a+.5);
+      coil.push(new THREE.Vector3(side*(.47-r*Math.cos(a)),.575+.099*(1-t),1.205+.94*r*Math.sin(a)));
+    }
+    this.end = coil[0];
+    const geoCoil = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil),198,.0077,8);
+    const uv = geoCoil.attributes.uv;
+    for (let i=0;i<uv.count;i++) uv.setXY(i,uv.getY(i),8.6*uv.getX(i));
+    add(geoCoil,this.mesh.material,0,0,0);
+    Deck.batch(this.dr);
+    G.traverse(o => { o.layers.set(1); o.frustumCulled = false; if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+  }
+  get val() { return this.g.sim[this.prop]; }
+  get load() { return this.g.sim.load[this.k]; }
+  get free() { return this.open || this.ease; }
+  hand() { return 1 - .94 * smooth(.30, .62, this.load); }      // сколько от усилия руки доходит до верёвки
+  give(d) { const S = this.g.sim, o = S[this.prop]; S[this.prop] = clamp(o + d, 0, 1); const r = S[this.prop] - o; this.pay += r * 5; if (r < 0) this.drum -= r * 26; return r; }
+  haul(v) { const k = v * this.hand(), m = Math.min(k, 1 - this.s); this.s += m; this.act = 1; this.give(-m * PULL); }
+  crank(a) { this.ang += a; this.act = Math.max(this.act, .01); this.busy = .25; this.give(-a / 6.283 * TURN); }
+  toggle() { this.who = 'me'; this.open = !this.open; }
+  keys(dir, dt) {                         // −1 выбирать, +1 держать стопор открытым
+    this.ease = dir > 0;
+    if (this.ease) this.open = false;
+    if (dir < 0) { if (this.hand() > .45) { if (this.back) { this.s -= dt * 4.2; this.act = 1; if (this.s <= .02) { this.s = .02; this.back = false; } } else { this.haul(dt * 1.7); if (this.s >= .99) this.back = true; } } else this.crank(dt * 7 / (1 + .2 * this.load)); }
+  }
+  grab(w) { this.held = w; this.who = 'me'; this.ease = false; this.va = null; if (w === 'tail') { this.s = clamp(this.s, 0, .1); this.act = 1; } }
+  drag(dx, dy, x, y) {
+    if (this.held === 'winch') { const c = this.scr.winch, r = Math.hypot(x - c[0], y - c[1]); if (r < 12) { this.va = null; return; } const a = Math.atan2(y - c[1], x - c[0]); if (this.va != null) this.crank(Math.min(Math.abs(wrapPi(a - this.va)), .9)); this.va = a; return; }
+    const v = dy / 240; if (v > 0) this.haul(v); else { this.s = Math.max(0, this.s + v); if (this.free) this.give(-v * PULL * 1.6); }
+  }
+  release() { this.held = null; }
+  run(dt) {                               // стопор открыт: шкот уходит сам
+    this.busy -= dt; if (this.free && this.held !== 'tail' && this.busy <= 0 && (this.act < .9 || this.who === 'crew')) this.give(dt * (.07 + .27 * Math.min(this.load, 1.2)));
+    if (!this.held) { this.act = Math.max(0, this.act - dt * 1.6); if (!this.act) { this.s = 0; this.back = false; } }
+  }
+  // Точка хвата в осях яхты общая для проводки и скелета.
+  tail(out) {
+    const e = this.s * this.s * (3 - 2 * this.s);
+    return out.set(this.wx - this.side * .267, lerp(1.406, 1.35, e), lerp(.837, .94, e));
+  }
+  path(on) {
+    const P = [], g = this.g, sd = this.side, y0 = this.y0, V = (x, y, z) => P.push(new THREE.Vector3(x, y, z)), rr = .0605, cx = this.wx, cz = this.wz;
+    if (sd > 0) { V(.02, 1.355, -.02); V(this.cx - .04, 1.330, -.30); } else { V(-.09, 1.340, -.62); V(this.cx + .02, 1.330, -.30); }
+    V(this.cx - sd * .004, 1.328, -.215); V(this.cx, y0 + .040, this.cz - .10); V(this.cx, y0 + .042, this.cz + .10);
+    const q = P[P.length - 1], base = Math.atan2(q.z - cz, q.x - cx), f0 = base + Math.acos(rr / Math.hypot(q.z - cz, q.x - cx));
+    // ходовой конец: лежит через край рубки или натянут к рулевому
+    const a = this.a, idle = [[sd * .275, y0 + .040, .90], [sd * .272, y0 + .022, .965], [sd * .272, 1.06, .985], [sd * .278, .74, 1.0], [sd * .31, .637, 1.034], [sd * .32, .642, 1.06]].map(p => new THREE.Vector3(...p)); let T = idle;
+    if (a > .001) { const C = g.cam, e = this.s * this.s * (3 - 2 * this.s), H = this.H, E = new THREE.Vector3(); if (this.who === 'crew') { this.tail(H); E.set(cx - sd * .22, 1.02, .985); } else { H.set(sd * .10, lerp(-.30, -.52, e), lerp(-.78, -.50, e)).applyMatrix4(C.matrixWorld); E.set(sd * .13, -.95, -.30).applyMatrix4(C.matrixWorld); g.boat.g.worldToLocal(H); g.boat.g.worldToLocal(E); } const D = new THREE.Vector3(cx, y0 + .09, cz), sag = .05 * (1 - Math.min(1, this.load * 2)); T = idle.map((p, i) => { const k = [.18, .38, .62, .84, 1, 1][i], w = i < 5 ? D.clone().lerp(H, k) : E; if (i < 4) w.y -= sag * Math.sin(k * 3.1); return p.clone().lerp(w, a); }); }
+    // За рукой остаётся ненатянутый участок, соединённый с бухтой.
+    // Держим его снаружи кромки стола, даже если рука поднимается выше.
+    const last = T[T.length-1];
+    T.push(new THREE.Vector3(lerp(last.x,sd*.325,.68),lerp(last.y,.662,.69),lerp(last.z,1.085,.66)));
+    T.push(this.end);
+    const f1b = Math.atan2(T[0].z - cz, T[0].x - cx) - Math.acos(Math.min(1, rr / Math.hypot(T[0].z - cz, T[0].x - cx))); let f1 = f1b; while (f1 < f0 + 6.283 * 2.55) f1 += 6.2832;
+    for (let i = 0; i <= 84; i++) { const k = i / 84, f = lerp(f0, f1, k); V(cx + Math.cos(f) * rr, y0 + lerp(.046, .092, k), cz + Math.sin(f) * rr); }
+    const cv = new THREE.CatmullRomCurve3([P[P.length - 1].clone(), ...T], false, 'centripetal').getPoints(40); for (let i = 1; i < cv.length; i++) P.push(cv[i]); return P;
+  }
+  update(dt, fp) {
+    const g = this.g, sim = g.sim, C = g.cam, on = this.side > 0 || sim.jibK > .04; this.mesh.visible = on;
+    this.lev += ((this.free ? 1 : 0) - this.lev) * Math.min(1, dt * 14); this.lever.rotation.x = -1.95 * this.lev; this.dr.rotation.y = -this.drum; this.han.rotation.y = -this.ang;
+    this.a = (this.a || 0) + (((fp || this.who === 'crew') && this.act > .25 ? 1 : 0) - (this.a || 0)) * Math.min(1, dt * 9);
+    const raw = this.path(), N = this.SEG, R = this.RAD, L = [0]; for (let i = 1; i < raw.length; i++) L.push(L[i - 1] + raw[i].distanceTo(raw[i - 1]));
+    // равномерный шаг не нужен: точек больше там, где верёвка обвивает барабан
+    const m = raw.length, pts = [], len = []; for (let i = 0; i <= N; i++) { const q = i / N * (m - 1), k = Math.min(m - 2, Math.floor(q)), f = q - k; pts.push(raw[k].clone().lerp(raw[k + 1], f)); len.push(lerp(L[k], L[k + 1], f)); }
+    const p = this.geo.attributes.position, nm = this.geo.attributes.normal, uv = this.geo.attributes.uv, up = new THREE.Vector3(0, 1, 0), t = new THREE.Vector3(), a = new THREE.Vector3(1, 0, 0), b = new THREE.Vector3(), r = .0078; let q = 0;
+    for (let i = 0; i <= N; i++) { t.copy(pts[Math.min(N, i + 1)]).sub(pts[Math.max(0, i - 1)]).normalize(); if (Math.abs(t.y) < .97) a.crossVectors(t, up).normalize(); else a.addScaledVector(t, -a.dot(t)).normalize(); b.crossVectors(a, t); for (let j = 0; j <= R; j++) { const w = j / R * Math.PI * 2, c = Math.cos(w), s = Math.sin(w), nx = a.x * c + b.x * s, ny = a.y * c + b.y * s, nz = a.z * c + b.z * s; p.setXYZ(q, pts[i].x + nx * r, pts[i].y + ny * r, pts[i].z + nz * r); nm.setXYZ(q, nx, ny, nz); uv.setXY(q, j / R, len[i] * 2.2 + this.pay * .8); q++; } }
+    p.needsUpdate = nm.needsUpdate = uv.needsUpdate = true;
+    const sc = v => { const k = v.applyMatrix4(g.boat.g.matrixWorld).project(C); return k.z < 1 ? [(k.x * .5 + .5) * innerWidth, (.5 - k.y * .5) * innerHeight] : [-9e3, -9e3]; };
+    const h = this.han.rotation.y; this.scr = { on: fp && on, lever: sc(new THREE.Vector3(this.cx, this.y0 + .11, this.cz + .03)), winch: sc(new THREE.Vector3(this.wx, this.y0 + .10, this.wz)), grip: sc(new THREE.Vector3(this.wx + Math.cos(h) * .205, this.y0 + .22, this.wz - Math.sin(h) * .205)), tail: pts.filter((_, i) => i > N * .70 && i % 4 === 0).map(v => sc(v.clone())) };
+  }
+  hit(x, y) {
+    const s = this.scr; if (!s || !s.on) return null; const d = p => Math.hypot(x - p[0], y - p[1]), k = matchMedia('(pointer:coarse)').matches ? 1.4 : 1;
+    if (d(s.lever) < 24 * k) return 'lever'; if (d(s.grip) < 30 * k || d(s.winch) < 44 * k) return 'winch';
+    for (let i = 1; i < s.tail.length; i++) { const p = s.tail[i - 1], q = s.tail[i], dx = q[0] - p[0], dy = q[1] - p[1], t = clamp(((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy + 1), 0, 1); if (Math.hypot(x - p[0] - dx * t, y - p[1] - dy * t) < 24 * k) return 'tail'; } return null;
+  }
+}

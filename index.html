@@ -1,10 +1,65 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <title>Парусник</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="0; url=game/">
+<meta name="description" content="Яхта с двумя друзьями идёт из Твери вокруг света в реальном времени, по настоящему ветру.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08202f">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="css/site.css?my5ho2jh">
 </head>
-<body><a href="game/">Открыть игру</a></body>
+<body>
+<div id="map"></div>
+<canvas id="air" aria-hidden="true"></canvas>
+<canvas id="scene"></canvas>
+<div id="veil"></div>
+<div hidden><i id="chart"></i><i id="sofa"></i><i id="say"></i></div>
+<div id="wait" role="status" aria-label="Загрузка"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M31 8v34M31 8c12 8 16 20 17 32H31M27 16c-7 7-10 15-11 24h11"/><path d="M8 47h48l-7 9H15z"/></svg></div>
+
+<header>
+  <div id="next" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h12l-3 4 3 4H6"/></svg><b id="port"></b><span id="when"></span></div>
+</header>
+
+<nav class="tools ashore" aria-label="Карта">
+  <button id="bBoat" aria-label="Показать яхту"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
+  <button id="bWorld" aria-label="Весь маршрут"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.500 3 3.500 15 0 18M12 3c-3.500 3-3.500 15 0 18"/></svg></button>
+  <button class="bBook" aria-label="Дневник"><svg viewBox="0 0 24 24"><path d="M6 3h12a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 18 21H6zM6 3v18M3.500 7H8M3.500 12H8M3.500 17H8M11.500 8h5M11.500 12h5"/></svg></button>
+  <button id="bWind" class="on" aria-pressed="true" aria-label="Ветер на карте"><svg viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2.500 2.500 0 1 1-2.500 2.500"/></svg></button>
+</nav>
+<nav class="tools onboard" aria-label="Вид с яхты">
+  <button id="bMap" aria-label="Карта"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
+  <button id="vOut" class="on" aria-label="Вид со стороны"><svg viewBox="0 0 24 24"><path d="M12 3v12M12 4c4 3 6 6 6.500 10H12M9.500 7C7 9.500 6 12 5.500 14h4M4 18h16l-2.500 3h-11z"/></svg></button>
+  <button id="vMe" aria-label="Глазами рулевого"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.500"/><path d="M12 1v8.500M12 14.500V23M1 12h8.500M14.500 12H23"/></svg></button>
+  <button id="vMate" aria-label="Глазами Сергея"><svg viewBox="0 0 24 24"><path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button id="vCabin" aria-label="Каюта"><svg viewBox="0 0 24 24"><path d="M3 18V7M3 15h18M21 18v-4a3 3 0 0 0-3-3H10v4"/><circle cx="6.500" cy="11.500" r="1.800"/></svg></button>
+  <button class="bBook" aria-label="Дневник"><svg viewBox="0 0 24 24"><path d="M6 3h12a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 18 21H6zM6 3v18M3.500 7H8M3.500 12H8M3.500 17H8M11.500 8h5M11.500 12h5"/></svg></button>
+  <button id="bSound" class="on" aria-label="Звук"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg></button>
+</nav>
+
+<footer>
+  <div id="dash">
+    <span class="v"><i id="mode"></i><b id="spd"></b></span>
+    <span class="v wx"><i><svg id="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V4M6 10l6-7 6 7"/></svg></i><b id="wind"></b></span>
+    <span class="v wx"><i id="sky"></i><b id="temp"></b></span>
+    <span class="v" id="off" hidden><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.200 9.500 4.300 4.300 0 0 0 7 18zM4 4l16 16"/></svg></i><b>нет погоды</b></span>
+    <span class="v"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/></svg></i><b id="clock"></b></span>
+    <span class="v"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c8 0 1-7 7-7s0-7 7-7"/><circle cx="5" cy="19" r="1.500"/><circle cx="19" cy="5" r="1.500"/></svg></i><b id="km"></b></span>
+  </div>
+  <button id="bBoard" class="ashore" aria-label="Подняться на борт"><svg viewBox="0 0 24 24"><path d="M12 2.500v13M12 3c4.500 3 6.500 7 7 11.500h-7M9.500 6C7 9 6 11.500 5.500 14.500h4M3.500 18h17L18 21.500H6z"/></svg><span>На борт</span></button>
+</footer>
+<section id="book" role="dialog" aria-label="Дневник Сергея" hidden><button id="shut" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="pages"></div></section>
+<div id="fail" hidden role="alert"><p>Не получилось открыть вид. Проверьте интернет и попробуйте ещё раз.</p><button id="again">Ещё раз</button></div>
+<script>
+// Журнал, прогноз и дневник ведёт главный адрес; копия по старому адресу (/parusnik/) читает их оттуда, поэтому яхта там в том же месте.
+const HOME = location.pathname.startsWith('/parusnik') ? 'https://roundtheworldtrip.github.io/' : '';
+const news = async u => { for (const h of new Set([HOME, ''])) try { const r = await fetch(h + u, { cache: 'no-cache' }); if (r.ok) return await r.json(); } catch { /* дальше своя копия */ } throw new Error('Нет файла ' + u); };
+</script>
+<script src="lib/maplibre-gl.js"></script>
+<script src="js/voyage.js?my5ho2jh"></script>
+<script src="js/tiles.js?my5ho2jh"></script>
+<script src="js/main.js?my5ho2jh"></script>
+<script src="js/diary.js?my5ho2jh"></script>
+</body>
 </html>
