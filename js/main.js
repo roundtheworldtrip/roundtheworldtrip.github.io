@@ -104,7 +104,7 @@
 
   // ---------- борт ----------
   const ORDER = ['world', 'physics', 'sky', 'water', 'spray', 'talk', 'acts', 'face', 'man', 'deck', 'crew', 'skipper', 'fare', 'meal', 'galley', 'tug', 'boat', 'lines', 'swap', 'watch', 'lookout', 'quality', 'foley', 'sound', 'onboard', 'saloon', 'game'];
-  const put = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5m6z9p'; s.async = false; s.onload = ok; s.onerror = () => no(new Error(u)); document.head.append(s); });
+  const put = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u + '?my5msobo'; s.async = false; s.onload = ok; s.onerror = () => no(new Error(u)); document.head.append(s); });
   let boarding = false, seen = null;
   async function board() {
     if (boarding) return; boarding = true; document.body.classList.add('boarding'); $('fail').hidden = true;
